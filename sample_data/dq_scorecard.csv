@@ -1,0 +1,5 @@
+dataset,table_name,status,freshness_hours,row_count,last_checked
+commercial,fact_sales,HEALTHY,2,1523400,2025-08-13T08:00:00Z
+inventory,fact_stock,HEALTHY,3,842100,2025-08-13T08:00:00Z
+marketing,dim_campaign,WARNING,30,1240,2025-08-13T08:00:00Z
+master,dim_product,HEALTHY,1,5320,2025-08-13T08:00:00Z

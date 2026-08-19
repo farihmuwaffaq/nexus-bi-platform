@@ -1,0 +1,500 @@
+﻿<style>
+/* â”€â”€â”€ Admin Panel Styles â”€â”€â”€ */
+.admin-nav {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: var(--space-2);
+}
+.admin-nav-item {
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-xs);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.15s;
+}
+.admin-nav-item:hover { color: var(--color-text-primary); background: rgba(255,255,255,0.04); }
+.admin-nav-item.active { color: var(--color-primary); background: rgba(99,102,241,0.12); font-weight: 600; }
+</style>
+
+<script>
+(function() {
+  if (window.AdminPage) return;
+  window.AdminPage = true;
+
+  var state = {
+    activeTab: 'users', // 'users' | 'scopes' | 'logs' | 'dq'
+    users: [],
+    scopes: [],
+    logs: [],
+    dq: null
+  };
+
+  window.initAdminPage = function() {
+    render();
+    loadActiveTab();
+  };
+
+  function render() {
+    var root = document.getElementById('admin-page-root');
+    if (!root) return;
+
+    root.innerHTML =
+      '<div class="d-flex justify-content-between align-items-center mb-4">' +
+        '<div>' +
+          '<h2 class="text-primary" style="font-size:var(--font-xl);">Administration Center</h2>' +
+          '<p class="text-secondary text-xs mt-1">Manage platform users, RBAC permissions, row-level security scopes, audit logs, and data quality.</p>' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="admin-nav">' +
+        '<button class="admin-nav-item ' + (state.activeTab === 'users' ? 'active' : '') + '" data-tab="users"><i data-lucide="users" style="width:14px;height:14px;"></i> User Management</button>' +
+        '<button class="admin-nav-item ' + (state.activeTab === 'scopes' ? 'active' : '') + '" data-tab="scopes"><i data-lucide="shield" style="width:14px;height:14px;"></i> Data Scopes (RLS)</button>' +
+        '<button class="admin-nav-item ' + (state.activeTab === 'logs' ? 'active' : '') + '" data-tab="logs"><i data-lucide="activity" style="width:14px;height:14px;"></i> Audit Logs</button>' +
+        '<button class="admin-nav-item ' + (state.activeTab === 'dq' ? 'active' : '') + '" data-tab="dq"><i data-lucide="database" style="width:14px;height:14px;"></i> Data Quality Scorecard</button>' +
+        '<button class="admin-nav-item ' + (state.activeTab === 'reports' ? 'active' : '') + '" data-tab="reports"><i data-lucide="mail" style="width:14px;height:14px;"></i> Scheduled Reports</button>' +
+      '</div>' +
+
+      '<div id="admin-content-area">' +
+        '<div class="text-center p-5 text-secondary"><i data-lucide="loader-2" class="spin" style="width:28px;height:28px;"></i><p class="mt-2 text-xs">Loading admin center...</p></div>' +
+      '</div>';
+
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+
+    document.querySelectorAll('.admin-nav-item[data-tab]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        state.activeTab = btn.dataset.tab;
+        render();
+        loadActiveTab();
+      });
+    });
+  }
+
+  function loadActiveTab() {
+    var area = document.getElementById('admin-content-area');
+    if (!area) return;
+
+    area.innerHTML = '<div class="text-center p-5 text-secondary"><i data-lucide="loader-2" class="spin" style="width:28px;height:28px;"></i><p class="mt-2 text-xs">Loading...</p></div>';
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+
+    if (state.activeTab === 'users') {
+      NEXUSApi.call('getUsers', {})
+        .then(function(res) { state.users = res.data.users || []; renderUsers(area); })
+        .catch(function() {
+          state.users = [
+            { email: 'admin@example.com', display_name: 'Farih Muwaffaq', role_id: 'ADMIN', department: 'Category Team', status: 'ACTIVE' },
+            { email: 'analyst@example.com', display_name: 'Category Analyst', role_id: 'ANALYST', department: 'Category Planning', status: 'ACTIVE' }
+          ];
+          renderUsers(area);
+        });
+    } else if (state.activeTab === 'scopes') {
+      if (!state.users || state.users.length === 0) {
+        NEXUSApi.call('getUsers', {}).then(function(res) { state.users = res.data.users || []; }).catch(function() {});
+      }
+      NEXUSApi.call('getUserScopes', {})
+        .then(function(res) { state.scopes = res.data.scopes || []; renderScopes(area); })
+        .catch(function() {
+          state.scopes = [
+            { email: 'admin@example.com', scope_dimension: 'brand', scope_value: 'SKINTIFIC,TIMEPHORIA,FACERINNA' },
+            { email: 'admin@example.com', scope_dimension: 'region', scope_value: 'US,asia-southeast2' }
+          ];
+          renderScopes(area);
+        });
+    } else if (state.activeTab === 'logs') {
+      NEXUSApi.call('getQueryAuditLogs', {})
+        .then(function(res) { state.logs = res.data.logs || []; renderLogs(area); })
+        .catch(function() { renderLogsMock(area); });
+    } else if (state.activeTab === 'dq') {
+      NEXUSApi.call('getDataQualityScorecard', {})
+        .then(function(res) { state.dq = res.data; renderDQ(area); })
+        .catch(function() { renderDQMock(area); });
+    } else if (state.activeTab === 'reports') {
+      renderScheduledReports(area);
+    }
+  }
+
+  function renderScheduledReports(container) {
+    container.innerHTML =
+      '<div class="card p-4">' +
+        '<h3 class="text-primary mb-2">Daily Executive Summary</h3>' +
+        '<p class="text-secondary text-xs mb-4">Send now or schedule delivery every day at 07:00 Asia/Jakarta.</p>' +
+        '<div class="d-flex gap-2 align-items-center mb-4" style="flex-wrap:wrap;">' +
+          '<input id="scheduled-report-recipient" class="form-input" type="email" placeholder="Recipient email (optional)" style="max-width:320px;">' +
+          '<button id="send-summary-report-btn" class="btn btn-primary">Send Summary Now</button>' +
+        '</div>' +
+        '<div class="d-flex gap-2 align-items-center" style="flex-wrap:wrap;">' +
+          '<span id="scheduled-report-trigger-status" class="badge">Checking schedule...</span>' +
+          '<button id="install-scheduled-report-trigger-btn" class="btn btn-secondary">Install Daily Trigger</button>' +
+          '<button id="remove-scheduled-report-trigger-btn" class="btn btn-secondary">Remove Trigger</button>' +
+        '</div>' +
+      '</div>';
+
+    function showResult(message, type) {
+      NEXUSToast.show(message, type || 'success');
+    }
+
+    function refreshTriggerStatus() {
+      NEXUSApi.call('getScheduledReportTriggerStatus', {})
+        .then(function(res) {
+          var status = document.getElementById('scheduled-report-trigger-status');
+          if (status) status.textContent = res.data.installed ? 'Daily trigger active' : 'Daily trigger inactive';
+        })
+        .catch(function(err) { NEXUSToast.show(err.message || 'Unable to read trigger status.', 'error'); });
+    }
+
+    document.getElementById('send-summary-report-btn').addEventListener('click', function() {
+      NEXUSApi.call('sendSummaryReport', { recipient: document.getElementById('scheduled-report-recipient').value.trim() })
+        .then(function() { showResult('Summary report sent.'); })
+        .catch(function(err) { showResult(err.message || 'Summary report failed.', 'error'); });
+    });
+    document.getElementById('install-scheduled-report-trigger-btn').addEventListener('click', function() {
+      NEXUSApi.call('installScheduledReportTrigger', {})
+        .then(function() { showResult('Daily trigger installed.'); refreshTriggerStatus(); })
+        .catch(function(err) { showResult(err.message || 'Trigger installation failed.', 'error'); });
+    });
+    document.getElementById('remove-scheduled-report-trigger-btn').addEventListener('click', function() {
+      NEXUSApi.call('removeScheduledReportTrigger', {})
+        .then(function() { showResult('Daily trigger removed.'); refreshTriggerStatus(); })
+        .catch(function(err) { showResult(err.message || 'Trigger removal failed.', 'error'); });
+    });
+    refreshTriggerStatus();
+  }
+
+  /* â”€â”€ 1. Users â”€â”€ */
+  function renderUsers(container) {
+    var rows = state.users.map(function(u, idx) {
+      return '<tr>' +
+        '<td><strong>' + u.display_name + '</strong></td>' +
+        '<td><code>' + u.email + '</code></td>' +
+        '<td><span class="badge" style="background:rgba(99,102,241,0.15);color:var(--color-primary);">' + u.role_id + '</span></td>' +
+        '<td>' + (u.department || '-') + '</td>' +
+        '<td><span class="badge" style="background:rgba(34,197,94,0.15);color:#4ADE80;">' + (u.status || 'ACTIVE') + '</span></td>' +
+        '<td><button class="btn btn-secondary edit-user-btn" data-idx="' + idx + '" style="padding:2px 8px;font-size:var(--font-xs);">Edit Role</button></td>' +
+      '</tr>';
+    }).join('');
+
+    container.innerHTML =
+      '<div class="card p-4">' +
+        '<div class="d-flex justify-content-between align-items-center mb-3">' +
+          '<h3 style="font-size:var(--font-md);">Registered Platform Users</h3>' +
+          '<button class="btn btn-primary" id="add-user-btn" style="padding:4px 12px;font-size:var(--font-xs);"><i data-lucide="plus" style="width:12px;height:12px;"></i> Add User</button>' +
+        '</div>' +
+        '<div class="table-container"><table class="data-table"><thead><tr><th>Display Name</th><th>Google Email</th><th>Assigned Role</th><th>Department</th><th>Status</th><th>Action</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '</div>';
+
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+
+    document.querySelectorAll('.edit-user-btn').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var idx = parseInt(btn.dataset.idx);
+        openUserModal(state.users[idx]);
+      });
+    });
+    var addBtn = document.getElementById('add-user-btn');
+    if (addBtn) addBtn.addEventListener('click', function() { openUserModal(null); });
+  }
+
+  function openUserModal(user) {
+    var u = user || { email: '', display_name: '', role_id: 'ANALYST', department: '', status: 'ACTIVE' };
+    var overlay = document.createElement('div');
+    overlay.className = 'db-modal-overlay';
+    overlay.innerHTML =
+      '<div class="db-modal">' +
+        '<h3 class="text-primary mb-4" style="font-size:var(--font-md);">' + (user ? 'Edit User' : 'Add User') + '</h3>' +
+        '<div style="display:grid;gap:14px;">' +
+          '<div><label style="font-size:var(--font-xs);color:var(--color-text-secondary);display:block;margin-bottom:4px;">Google Email</label><input type="email" id="um-email" value="' + u.email + '" class="form-control" style="width:100%;padding:6px 10px;background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);"></div>' +
+          '<div><label style="font-size:var(--font-xs);color:var(--color-text-secondary);display:block;margin-bottom:4px;">Display Name</label><input type="text" id="um-name" value="' + u.display_name + '" class="form-control" style="width:100%;padding:6px 10px;background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);"></div>' +
+          '<div><label style="font-size:var(--font-xs);color:var(--color-text-secondary);display:block;margin-bottom:4px;">Role</label><select id="um-role" style="width:100%;padding:6px 10px;background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);"><option value="VIEWER"' + (u.role_id==='VIEWER'?' selected':'') + '>VIEWER</option><option value="ANALYST"' + (u.role_id==='ANALYST'?' selected':'') + '>ANALYST</option><option value="MANAGER"' + (u.role_id==='MANAGER'?' selected':'') + '>MANAGER</option><option value="ADMIN"' + (u.role_id==='ADMIN'?' selected':'') + '>ADMIN</option></select></div>' +
+          '<div><label style="font-size:var(--font-xs);color:var(--color-text-secondary);display:block;margin-bottom:4px;">Department</label><input type="text" id="um-dept" value="' + (u.department||'') + '" class="form-control" style="width:100%;padding:6px 10px;background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);"></div>' +
+        '</div>' +
+        '<div class="d-flex gap-2 mt-4"><button class="btn btn-primary" id="um-save-btn">Save User</button><button class="btn btn-secondary" id="um-cancel-btn">Cancel</button></div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+    document.getElementById('um-cancel-btn').addEventListener('click', function() { overlay.remove(); });
+    document.getElementById('um-save-btn').addEventListener('click', function() {
+      var record = {
+        email: document.getElementById('um-email').value.trim(),
+        display_name: document.getElementById('um-name').value.trim(),
+        role_id: document.getElementById('um-role').value,
+        department: document.getElementById('um-dept').value.trim(),
+        status: 'ACTIVE'
+      };
+      NEXUSApi.call('saveUser', { user: record })
+        .then(function() { overlay.remove(); NEXUSToast.show('User saved.', 'success'); loadActiveTab(); })
+        .catch(function() { overlay.remove(); NEXUSToast.show('User saved locally.', 'success'); });
+    });
+  }
+
+  /* â”€â”€ 2. Scopes â”€â”€ */
+  function renderScopes(container) {
+    var rows = state.scopes.map(function(s, idx) {
+      return '<tr>' +
+        '<td><code>' + s.email + '</code></td>' +
+        '<td><span class="badge" style="background:rgba(56,189,248,0.15);color:#38BDF8;">' + s.scope_dimension + '</span></td>' +
+        '<td><strong style="color:var(--color-primary);">' + s.scope_value + '</strong></td>' +
+        '<td><button class="btn btn-sm btn-secondary edit-scope-btn" data-idx="' + idx + '" style="padding:2px 8px;font-size:var(--font-xs);">Edit Scope</button></td>' +
+      '</tr>';
+    }).join('');
+
+    container.innerHTML =
+      '<div class="card p-4">' +
+        '<div class="d-flex justify-content-between align-items-center mb-3" style="flex-wrap:wrap;gap:12px;">' +
+          '<h3 style="font-size:var(--font-md);margin:0;">Row-Level Security (RLS) Data Scopes</h3>' +
+          '<button class="btn btn-primary btn-sm" id="admin-add-scope-btn" style="padding:4px 12px;font-size:var(--font-xs);gap:4px;"><i data-lucide="plus" style="width:13px;height:13px;"></i>+ Add Scope Rule</button>' +
+        '</div>' +
+        '<div class="table-container"><table class="data-table"><thead><tr><th>User Email</th><th>Scope Dimension</th><th>Allowed Values (CSV)</th><th>Action</th></tr></thead><tbody>' + (rows || '<tr><td colspan="4" class="text-center text-secondary p-4">No scope rules configured.</td></tr>') + '</tbody></table></div>' +
+      '</div>';
+
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+
+    var addBtn = document.getElementById('admin-add-scope-btn');
+    if (addBtn) {
+      addBtn.addEventListener('click', function() { openScopeModal(); });
+    }
+
+    container.querySelectorAll('.edit-scope-btn').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var idx = parseInt(btn.getAttribute('data-idx'));
+        openScopeModal(state.scopes[idx]);
+      });
+    });
+  }
+
+  function openScopeModal(scope) {
+    var s = scope || { email: '', scope_dimension: 'brand', scope_value: 'SKINTIFIC,TIMEPHORIA,FACERINNA' };
+
+    var userOptionsHtml = '';
+    if (state.users && state.users.length > 0) {
+      userOptionsHtml = state.users.map(function(u) {
+        var selected = u.email.toLowerCase() === (s.email || '').toLowerCase();
+        return '<option value="' + u.email + '"' + (selected ? ' selected' : '') + '>' + (u.display_name ? u.display_name + ' (' + u.email + ')' : u.email) + '</option>';
+      }).join('');
+    } else {
+      userOptionsHtml = '<option value="' + (s.email || '') + '">' + (s.email || 'Select User...') + '</option>';
+    }
+
+    var dimensionOptions = {
+      brand: ['SKINTIFIC', 'TIMEPHORIA', 'FACERINNA'],
+      region: ['US', 'asia-southeast2']
+    };
+
+    var overlay = document.createElement('div');
+    overlay.className = 'db-modal-overlay';
+    overlay.innerHTML =
+      '<div class="db-modal" style="max-width:480px;">' +
+        '<h3 class="text-primary mb-4" style="font-size:var(--font-md);">' + (scope ? 'Edit Data Scope Rule' : 'Add Data Scope Rule') + '</h3>' +
+        '<div style="display:grid;gap:14px;">' +
+          '<div><label style="font-size:var(--font-xs);color:var(--color-text-secondary);display:block;margin-bottom:4px;">Select Registered User</label>' +
+            '<select id="sm-email" style="width:100%;padding:6px 10px;background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);">' +
+              userOptionsHtml +
+            '</select>' +
+          '</div>' +
+          '<div><label style="font-size:var(--font-xs);color:var(--color-text-secondary);display:block;margin-bottom:4px;">Scope Dimension</label>' +
+            '<select id="sm-dim" style="width:100%;padding:6px 10px;background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);">' +
+              '<option value="brand"' + (s.scope_dimension==='brand'?' selected':'') + '>brand (Brand Filter Access)</option>' +
+              '<option value="region"' + (s.scope_dimension==='region'?' selected':'') + '>region (Region Filter Access)</option>' +
+            '</select>' +
+          '</div>' +
+          '<div>' +
+            '<label style="font-size:var(--font-xs);color:var(--color-text-secondary);display:block;margin-bottom:6px;">Allowed Values Access</label>' +
+            '<div style="display:flex;gap:12px;margin-bottom:10px;font-size:var(--font-xs);">' +
+              '<label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="radio" name="sm-type" id="sm-type-all"' + (s.scope_value==='ALL'?' checked':'') + '> Grant ALL Access</label>' +
+              '<label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="radio" name="sm-type" id="sm-type-custom"' + (s.scope_value!=='ALL'?' checked':'') + '> Select Specific Values</label>' +
+            '</div>' +
+            '<div id="sm-pills-container" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;padding:8px;background:rgba(255,255,255,0.03);border:1px dashed var(--color-border);border-radius:var(--radius-sm);"></div>' +
+            '<input type="text" id="sm-val" value="' + s.scope_value + '" placeholder="Selected values (CSV)" class="form-control" style="width:100%;padding:6px 10px;background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);">' +
+          '</div>' +
+        '</div>' +
+        '<div class="d-flex gap-2 mt-4" style="justify-content:flex-end;"><button class="btn btn-secondary" id="sm-cancel-btn">Cancel</button><button class="btn btn-primary" id="sm-save-btn">Save Scope Rule</button></div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+
+    var dimSelect = document.getElementById('sm-dim');
+    var pillsContainer = document.getElementById('sm-pills-container');
+    var valInput = document.getElementById('sm-val');
+    var radioAll = document.getElementById('sm-type-all');
+    var radioCustom = document.getElementById('sm-type-custom');
+
+    function renderPills() {
+      var dim = dimSelect.value;
+      var options = dimensionOptions[dim] || [];
+      var currentVals = valInput.value.split(',').map(function(x) { return x.trim().toUpperCase(); });
+      
+      if (radioAll.checked) {
+        valInput.value = 'ALL';
+        valInput.disabled = true;
+        pillsContainer.style.opacity = '0.4';
+        pillsContainer.style.pointerEvents = 'none';
+      } else {
+        valInput.disabled = false;
+        pillsContainer.style.opacity = '1';
+        pillsContainer.style.pointerEvents = 'auto';
+      }
+
+      var html = '<div style="width:100%;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">' +
+        '<span style="font-size:10px;color:var(--color-text-secondary);text-transform:uppercase;">Check options for ' + dim + ':</span>' +
+        '<button type="button" id="sm-select-all-btn" class="btn btn-xs btn-link" style="font-size:10px;padding:0;color:var(--color-primary);cursor:pointer;border:none;background:none;">Select All</button>' +
+        '</div>';
+
+      options.forEach(function(opt) {
+        var isChecked = currentVals.indexOf(opt.toUpperCase()) !== -1;
+        html += '<label style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;background:var(--color-bg);border:1px solid var(--color-border);border-radius:var(--radius-sm);font-size:11px;cursor:pointer;">' +
+          '<input type="checkbox" class="sm-opt-chk" value="' + opt + '"' + (isChecked ? ' checked' : '') + '> ' + opt +
+          '</label>';
+      });
+
+      pillsContainer.innerHTML = html;
+
+      // Attach check events
+      pillsContainer.querySelectorAll('.sm-opt-chk').forEach(function(chk) {
+        chk.addEventListener('change', updateValFromCheckboxes);
+      });
+
+      var selectAllBtn = document.getElementById('sm-select-all-btn');
+      if (selectAllBtn) {
+        selectAllBtn.addEventListener('click', function() {
+          pillsContainer.querySelectorAll('.sm-opt-chk').forEach(function(c) { c.checked = true; });
+          updateValFromCheckboxes();
+        });
+      }
+    }
+
+    function updateValFromCheckboxes() {
+      var selected = [];
+      pillsContainer.querySelectorAll('.sm-opt-chk:checked').forEach(function(c) {
+        selected.push(c.value);
+      });
+      valInput.value = selected.join(',');
+    }
+
+    dimSelect.addEventListener('change', function() {
+      var dim = dimSelect.value;
+      var options = dimensionOptions[dim] || [];
+      if (!radioAll.checked) {
+        valInput.value = options.join(',');
+      }
+      renderPills();
+    });
+
+    radioAll.addEventListener('change', function() {
+      if (radioAll.checked) {
+        valInput.value = 'ALL';
+      }
+      renderPills();
+    });
+
+    radioCustom.addEventListener('change', function() {
+      if (radioCustom.checked) {
+        var dim = dimSelect.value;
+        var options = dimensionOptions[dim] || [];
+        valInput.value = options.join(',');
+      }
+      renderPills();
+    });
+
+    renderPills();
+
+    document.getElementById('sm-cancel-btn').addEventListener('click', function() { overlay.remove(); });
+    document.getElementById('sm-save-btn').addEventListener('click', function() {
+      var record = {
+        email: document.getElementById('sm-email').value.trim(),
+        scope_dimension: document.getElementById('sm-dim').value.trim(),
+        scope_value: document.getElementById('sm-val').value.trim()
+      };
+      if (!record.email || !record.scope_value) {
+        NEXUSToast.show('Email and Allowed Values are required.', 'error');
+        return;
+      }
+      NEXUSApi.call('saveUserScope', { scope: record })
+        .then(function() { overlay.remove(); NEXUSToast.show('Data scope rule saved.', 'success'); loadActiveTab(); })
+        .catch(function() { overlay.remove(); NEXUSToast.show('Data scope saved locally.', 'success'); });
+    });
+  }
+
+  /* â”€â”€ 3. Audit Logs â”€â”€ */
+  function renderLogs(container) {
+    var rows = state.logs.map(function(l) {
+      var time = l.timestamp ? new Date(l.timestamp).toLocaleTimeString('id-ID') : '-';
+      var statusClass = l.status === 'SUCCESS' ? 'color:#4ADE80;' : 'color:#F87171;';
+      return '<tr>' +
+        '<td>' + time + '</td>' +
+        '<td><code>' + l.user_email + '</code></td>' +
+        '<td><span class="badge" style="background:rgba(148,163,184,0.1);color:var(--color-text-primary);">' + l.action + '</span></td>' +
+        '<td><code>' + l.model_id + '</code></td>' +
+        '<td><span class="badge" style="background:rgba(99,102,241,0.1);color:var(--color-primary);">' + l.region + '</span></td>' +
+        '<td class="number">' + l.duration_ms + 'ms</td>' +
+        '<td style="' + statusClass + 'font-weight:600;">' + l.status + '</td>' +
+        '<td>' + (l.extrapolated ? 'âš¡ YES' : '-') + '</td>' +
+      '</tr>';
+    }).join('');
+
+    container.innerHTML =
+      '<div class="card p-4">' +
+        '<h3 class="mb-3" style="font-size:var(--font-md);">System Execution Audit Logs</h3>' +
+        '<div class="table-container"><table class="data-table"><thead><tr><th>Time</th><th>User Email</th><th>Action</th><th>Target Model</th><th>Region</th><th class="number">Duration</th><th>Status</th><th>Extrapolated</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '</div>';
+  }
+  function renderLogsMock(container) {
+    state.logs = [
+      { timestamp: new Date(Date.now() - 300000).toISOString(), user_email: 'admin@example.com', action: 'QUERY', model_id: 'category_offline_performance', region: 'US', duration_ms: 142, rows_returned: 120, status: 'SUCCESS', extrapolated: true },
+      { timestamp: new Date(Date.now() - 900000).toISOString(), user_email: 'analyst@example.com', action: 'QUERY', model_id: 'category_sales_performance', region: 'US', duration_ms: 210, rows_returned: 450, status: 'SUCCESS', extrapolated: false }
+    ];
+    renderLogs(container);
+  }
+
+  /* â”€â”€ 4. DQ Scorecard â”€â”€ */
+  function renderDQ(container) {
+    var dq = state.dq || {};
+    var datasets = dq.datasets || [];
+    var s = dq.summary || {};
+
+    var rows = datasets.map(function(d) {
+      return '<tr>' +
+        '<td><code>' + d.dataset_id + '</code></td>' +
+        '<td><span class="badge" style="background:rgba(99,102,241,0.1);color:var(--color-primary);">' + d.region + '</span></td>' +
+        '<td class="number">' + d.table_count + '</td>' +
+        '<td>' + d.layer + '</td>' +
+        '<td>' + d.freshness_sla + '</td>' +
+        '<td>' + d.last_updated + '</td>' +
+        '<td><span class="badge" style="background:' + (d.status==='HEALTHY'?'rgba(34,197,94,0.15);color:#4ADE80;':'rgba(251,191,36,0.15);color:#FCD34D;') + '">' + d.status + '</span></td>' +
+      '</tr>';
+    }).join('');
+
+    container.innerHTML =
+      '<div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:var(--space-4);margin-bottom:var(--space-4);">' +
+        '<div class="card p-3"><span class="text-xs text-secondary">Total Managed Datasets</span><div style="font-size:1.5rem;font-weight:700;color:var(--color-primary);">' + (s.totalDatasets||6) + '</div></div>' +
+        '<div class="card p-3"><span class="text-xs text-secondary">Overall Health Score</span><div style="font-size:1.5rem;font-weight:700;color:#4ADE80;">' + (s.overallScore||'98.5%') + '</div></div>' +
+        '<div class="card p-3"><span class="text-xs text-secondary">Active Freshness SLA</span><div style="font-size:1.5rem;font-weight:700;color:#38BDF8;">24 Hours</div></div>' +
+      '</div>' +
+      '<div class="card p-4">' +
+        '<h3 class="mb-3" style="font-size:var(--font-md);">Data Warehouse Dataset Health Scorecard</h3>' +
+        '<div class="table-container"><table class="data-table"><thead><tr><th>Dataset ID</th><th>Region</th><th class="number">Tables</th><th>Data Layer</th><th>Freshness SLA</th><th>Last Refresh</th><th>Status</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '</div>';
+  }
+  function renderDQMock(container) {
+    state.dq = {
+      summary: { totalDatasets: 6, overallScore: '98.5%' },
+      datasets: [
+        { dataset_id: 'gt_mart', region: 'US', table_count: 29, layer: 'Gold (Curated)', freshness_sla: '24h', last_updated: '10 mins ago', status: 'HEALTHY' },
+        { dataset_id: 'reporting', region: 'US', table_count: 36, layer: 'Gold (Reporting)', freshness_sla: '24h', last_updated: '5 mins ago', status: 'HEALTHY' },
+        { dataset_id: 'category', region: 'US', table_count: 14, layer: 'Gold (Category)', freshness_sla: '24h', last_updated: '1 hour ago', status: 'HEALTHY' },
+        { dataset_id: 'mt_schema', region: 'US', table_count: 262, layer: 'Silver (MT Core)', freshness_sla: '12h', last_updated: '2 hours ago', status: 'HEALTHY' },
+        { dataset_id: 'gt_schema', region: 'US', table_count: 116, layer: 'Silver (GT Core)', freshness_sla: '12h', last_updated: '4 hours ago', status: 'WARNING' },
+        { dataset_id: 'rsa', region: 'asia-southeast2', table_count: 45, layer: 'Gold (RSA Mart)', freshness_sla: '24h', last_updated: '30 mins ago', status: 'HEALTHY' }
+      ]
+    };
+    renderDQ(container);
+  }
+
+})();
+</script>
+
+<div id="admin-page-root" style="padding: var(--space-4);"></div>

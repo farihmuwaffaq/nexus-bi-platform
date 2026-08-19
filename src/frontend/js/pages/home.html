@@ -1,0 +1,165 @@
+<script>
+/**
+ * NEXUS - Business Intelligence & Decision Platform
+ * Home Landing Page View Controller
+ */
+
+function renderHome(container) {
+  var user = NEXUSState.user;
+  if (!user) return;
+  
+  // Format Greeting based on time of day
+  var hrs = new Date().getHours();
+  var greeting = 'Good morning';
+  if (hrs >= 12 && hrs < 17) greeting = 'Good afternoon';
+  else if (hrs >= 17) greeting = 'Good evening';
+  
+  var name = user.display_name || 'User';
+  var brandScope = user.scope && user.scope.brand ? user.scope.brand.join(', ') : 'None';
+  var regionScope = user.scope && user.scope.region ? user.scope.region.join(', ') : 'None';
+  
+  container.innerHTML = `
+    <!-- Top Greeting Header -->
+    <div class="d-flex justify-content-between align-items-center mb-5 flex-wrap gap-3">
+      <div>
+        <h1 class="text-xxl font-bold text-primary">${greeting}, ${name}</h1>
+        <p class="text-sm text-secondary">Welcome back to NEXUS BI workspace. Scope: <strong>Brands [${brandScope}]</strong> | <strong>Regions [${regionScope}]</strong></p>
+      </div>
+      <div>
+        <button class="btn btn-primary" id="home-explore-action">
+          <i data-lucide="compass" style="width:16px; height:16px;"></i>
+          Explore Data
+        </button>
+      </div>
+    </div>
+    
+    <!-- KPI Cards Grid Row -->
+    <div class="dashboard-grid mb-5" id="home-kpi-row">
+      <div class="kpi-card dashboard-card-sm"><div class="kpi-label">National Stock Value</div><div class="kpi-value" id="hkpi-sales"><i data-lucide="loader-2" class="spin" style="width:18px;height:18px;color:var(--color-text-secondary);"></i></div><div class="kpi-change kpi-up"><i data-lucide="trending-up" style="width:12px; height:12px;"></i><span>Live DWH v_summary_dashboard_master</span></div></div>
+      <div class="kpi-card dashboard-card-sm"><div class="kpi-label">Total Stock Volume</div><div class="kpi-value" id="hkpi-qty"><i data-lucide="loader-2" class="spin" style="width:18px;height:18px;color:var(--color-text-secondary);"></i></div><div class="kpi-change kpi-up"><i data-lucide="package" style="width:12px; height:12px;"></i><span>4-Domain Consolidated Units</span></div></div>
+      <div class="kpi-card dashboard-card-sm"><div class="kpi-label">Stock Health Index</div><div class="kpi-value" id="hkpi-health"><i data-lucide="loader-2" class="spin" style="width:18px;height:18px;color:var(--color-text-secondary);"></i></div><div class="kpi-change kpi-neutral"><i data-lucide="check-circle" style="width:12px; height:12px;"></i><span>SLA Target > 90%</span></div></div>
+      <div class="kpi-card dashboard-card-sm"><div class="kpi-label">Active SKUs Tracked</div><div class="kpi-value" id="hkpi-skus"><i data-lucide="loader-2" class="spin" style="width:18px;height:18px;color:var(--color-text-secondary);"></i></div><div class="kpi-change kpi-up"><i data-lucide="layers" style="width:12px; height:12px;"></i><span>Master Bible v_summary</span></div></div>
+    </div>
+    
+    <!-- Split Alert and Actions Row -->
+    <div class="dashboard-grid">
+      <!-- Section Left: Alert Panel -->
+      <div class="card dashboard-card-lg">
+        <div class="card-title d-flex align-items-center gap-2">
+          <i data-lucide="alert-triangle" style="color: var(--color-warning); width:18px; height:18px;"></i>
+          Needs Attention
+        </div>
+        
+        <div class="d-flex flex-column gap-3">
+          <div class="p-3 d-flex align-items-center justify-content-between" style="border: 1px solid var(--border-color); border-radius: var(--radius-md); border-left: 4px solid var(--color-critical); background-color: var(--bg-page);">
+            <div class="d-flex align-items-center gap-3">
+              <i data-lucide="alert-circle" style="color: var(--color-critical); width:18px; height:18px;"></i>
+              <div>
+                <div class="font-semibold text-sm">Low Stock Alert (<span id="alert-lowstock-count">—</span> SKUs)</div>
+                <div class="text-xs text-secondary">Items are below minimum standard weeks of inventory (WOI).</div>
+              </div>
+            </div>
+            <a href="#" id="alert-lowstock-link" class="text-xs font-semibold">Investigate &rarr;</a>
+          </div>
+          
+          <div class="p-3 d-flex align-items-center justify-content-between" style="border: 1px solid var(--border-color); border-radius: var(--radius-md); border-left: 4px solid var(--color-warning); background-color: var(--bg-page);">
+            <div class="d-flex align-items-center gap-3">
+              <i data-lucide="alert-circle" style="color: var(--color-warning); width:18px; height:18px;"></i>
+              <div>
+                <div class="font-semibold text-sm">Category Bible Mapping Missing</div>
+                <div class="text-xs text-secondary"><span id="alert-unmapped-count">—</span> SKUs are missing category hierarchies.</div>
+              </div>
+            </div>
+            <a href="#admin" class="text-xs font-semibold">Map SKUs &rarr;</a>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Section Right: Quick Actions -->
+      <div class="card dashboard-card-lg">
+        <div class="card-title">Quick Actions</div>
+        <div class="d-flex flex-column gap-2" style="flex:1;">
+          <a href="#explore" class="btn btn-secondary justify-content-between">
+            <span class="d-flex align-items-center gap-2">
+              <i data-lucide="compass" style="width:16px; height:16px;"></i>
+              Query Builder Explore Workspace
+            </span>
+            <i data-lucide="chevron-right" style="width:14px; height:14px;"></i>
+          </a>
+          <a href="#dashboards" class="btn btn-secondary justify-content-between">
+            <span class="d-flex align-items-center gap-2">
+              <i data-lucide="layout-dashboard" style="width:16px; height:16px;"></i>
+              Open Executive Dashboard
+            </span>
+            <i data-lucide="chevron-right" style="width:14px; height:14px;"></i>
+          </a>
+          <a href="#catalog" class="btn btn-secondary justify-content-between">
+            <span class="d-flex align-items-center gap-2">
+              <i data-lucide="database" style="width:16px; height:16px;"></i>
+              Browse Governed Metric Glossary
+            </span>
+            <i data-lucide="chevron-right" style="width:14px; height:14px;"></i>
+          </a>
+        </div>
+      </div>
+    </div>
+  `;
+  
+  // Attach button triggers
+  var expBtn = document.getElementById('home-explore-action');
+  if (expBtn) {
+    expBtn.addEventListener('click', function() {
+      window.location.hash = '#explore';
+    });
+  }
+  // Fetch live BQ KPIs
+  if (typeof NEXUSApi !== 'undefined' && NEXUSApi.call) {
+    NEXUSApi.call('getHomeKPIs', {})
+      .then(function(res) {
+        if (res && res.data) {
+          var d = res.data;
+          var salesEl = document.getElementById('hkpi-sales');
+          var qtyEl   = document.getElementById('hkpi-qty');
+          var healthEl= document.getElementById('hkpi-health');
+          var skusEl  = document.getElementById('hkpi-skus');
+          if (salesEl && d.salesFormatted) salesEl.innerText = d.salesFormatted;
+          if (qtyEl && d.qtyFormatted) qtyEl.innerText = d.qtyFormatted;
+          if (healthEl && d.healthFormatted) healthEl.innerText = d.healthFormatted;
+          if (skusEl && d.skusFormatted) skusEl.innerText = d.skusFormatted;
+
+          if (d.alerts) {
+            var lsEl = document.getElementById('alert-lowstock-count');
+            var umEl = document.getElementById('alert-unmapped-count');
+            if (lsEl) lsEl.innerText = d.alerts.lowStockCount;
+            if (umEl) umEl.innerText = d.alerts.unmappedCount;
+          }
+        }
+      })
+      .catch(function(err) { console.warn('Home KPI fetch error: ' + err); });
+  }
+
+  // Wire Low Stock alert deep-link to Explore with preloaded filter
+  var lsLink = document.getElementById('alert-lowstock-link');
+  if (lsLink) {
+    lsLink.addEventListener('click', function(e) {
+      e.preventDefault();
+      if (window.NEXUSState && NEXUSState.set) {
+        NEXUSState.set('explorePreload', {
+          modelId: 'inventory_health',
+          dimensions: ['brand', 'sku_code', 'standardize_name'],
+          metrics: ['whs_stock_qty', 'whs_alert_status', 'total_stock_qty'],
+          filters: [
+            { field: 'whs_alert_status', op: 'LT_WOI_STANDARD', val: 'low_stock' }
+          ]
+        });
+      }
+      window.location.hash = '#explore';
+    });
+  }
+
+  // Re-parse Lucide Icons
+  if (typeof lucide !== 'undefined') {
+    lucide.createIcons();
+  }
+}
+</script>

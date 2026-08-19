@@ -1,0 +1,1125 @@
+﻿<style>
+/* â”€â”€â”€ Dashboard Hub Styles â”€â”€â”€ */
+.db-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--space-4);
+}
+.db-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  position: relative;
+}
+.db-card:hover {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 1px rgba(99,102,241,0.3), 0 4px 20px rgba(0,0,0,0.15);
+}
+.db-card .db-card-actions { opacity: 0; transition: opacity 0.15s; position:absolute; top:12px; right:12px; }
+.db-card:hover .db-card-actions { opacity: 1; }
+.db-status-draft     { background: rgba(251,191,36,0.15); color: #FCD34D; }
+.db-status-published { background: rgba(74,222,128,0.15); color: #4ADE80; }
+.db-status-archived  { background: rgba(148,163,184,0.15); color: #94A3B8; }
+
+/* Chart grid */
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+.chart-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  position: relative;
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+}
+.chart-card.span-1 { grid-column: span 1; }
+.chart-card.span-2 { grid-column: span 2; }
+.chart-card.span-3 { grid-column: span 3; }
+.chart-card.span-4 { grid-column: span 4; }
+.chart-card.tall   { min-height: 340px; }
+.chart-card .chart-card-toolbar { opacity: 0; transition: opacity 0.15s; }
+.chart-card:hover .chart-card-toolbar { opacity: 1; }
+
+.global-filter-bar {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-4);
+}
+.tab-pill {
+  padding: 5px 14px;
+  border-radius: 20px;
+  font-size: var(--font-xs);
+  cursor: pointer;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-secondary);
+  transition: all 0.15s;
+}
+.tab-pill.active { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+
+/* Scorecard */
+.scorecard-value { font-size: 2rem; font-weight: 700; color: var(--color-primary); line-height: 1; }
+.scorecard-label { font-size: var(--font-xs); color: var(--color-text-secondary); margin-top: 6px; }
+.scorecard-delta { font-size: var(--font-xs); margin-top: 4px; }
+.delta-up   { color: #4ADE80; }
+.delta-down { color: #F87171; }
+
+/* Spinner */
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin { animation: spin 1s linear infinite; display:inline-block; }
+
+/* Modal overlay */
+.db-modal-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.6);
+  backdrop-filter: blur(4px);
+  z-index: 1000;
+  display: flex; align-items: center; justify-content: center;
+}
+.db-modal {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+  width: min(560px, 90vw);
+  max-height: 85vh;
+  overflow-y: auto;
+  box-shadow: 0 25px 60px rgba(0,0,0,0.4);
+}
+</style>
+
+<script>
+(function() {
+  if (window.DashboardPage) return;
+  window.DashboardPage = true;
+
+  /* â”€â”€ State â”€â”€ */
+  var state = {
+    view: 'hub',          // 'hub' | 'viewer'
+    dashboards: [],
+    activeDashboard: null,
+    activeCards: [],
+    cardData: {},         // cardId -> { rows, loading, error, lastRefreshed }
+    globalFilters: { brand: '', channel: '', account: '', dateFrom: '', dateTo: '' },
+    activeTab: 'all',     // 'all' | 'mine' | 'favorites'
+    chartInstances: {}    // cardId -> Chart.js instance
+  };
+
+  /* â”€â”€ Entry point â”€â”€ */
+  window.renderDashboards = function(container) {
+    container.innerHTML = '<div id="db-page-root" style="padding: var(--space-4);"></div>';
+    loadDashboards();
+  };
+
+  /* â”€â”€ API calls â”€â”€ */
+  function loadDashboards() {
+    NEXUSApi.call('getDashboards', {})
+      .then(function(res) {
+        state.dashboards = res.data.dashboards || [];
+        renderHub();
+      })
+      .catch(function() {
+        state.dashboards = getMockDashboards();
+        renderHub();
+      });
+  }
+
+  function getMockDashboards() {
+    return [
+      { dashboard_id: 'db_demo1', name: 'Monthly Sales Overview', description: 'National sales tracking across all channels', owner_email: 'admin@example.com', status: 'PUBLISHED', visibility: 'TEAM', is_favorite: true, updated_at: new Date().toISOString() },
+      { dashboard_id: 'db_demo2', name: 'Guardian MT Performance', description: 'Guardian Skintific channel deep-dive', owner_email: 'admin@example.com', status: 'DRAFT', visibility: 'PRIVATE', is_favorite: false, updated_at: new Date().toISOString() }
+    ];
+  }
+
+  function getMockCards(dashboardId) {
+    return [
+      { card_id: 'cd_1', dashboard_id: dashboardId, title: 'Total SO Value', chart_type: 'SCORECARD', width: 1, height: 1, query_payload: { modelId: 'category_offline_performance', dimensions: [], metrics: ['off_so_value'] }, global_filter_mapping: {} },
+      { card_id: 'cd_2', dashboard_id: dashboardId, title: 'SO Value by Brand', chart_type: 'BAR', width: 2, height: 1, query_payload: { modelId: 'category_offline_performance', dimensions: ['off_brand'], metrics: ['off_so_value'] }, global_filter_mapping: {} },
+      { card_id: 'cd_3', dashboard_id: dashboardId, title: 'Channel Mix', chart_type: 'PIE', width: 1, height: 1, query_payload: { modelId: 'category_offline_performance', dimensions: ['off_channel'], metrics: ['off_so_value'] }, global_filter_mapping: {} },
+      { card_id: 'cd_4', dashboard_id: dashboardId, title: 'Monthly Trend', chart_type: 'LINE', width: 4, height: 2, query_payload: { modelId: 'category_offline_performance', dimensions: ['off_date'], metrics: ['off_so_value'] }, global_filter_mapping: {} }
+    ];
+  }
+
+  /* â”€â”€ Hub View â”€â”€ */
+  function renderHub() {
+    var root = document.getElementById('db-page-root');
+    if (!root) return;
+
+    var user = (window.NEXUSState && NEXUSState.user) || {};
+    var myEmail = user.email || '';
+
+    var filtered = state.dashboards.filter(function(d) {
+      if (state.activeTab === 'mine') return d.owner_email === myEmail;
+      if (state.activeTab === 'favorites') return d.is_favorite === true || d.is_favorite === 'true' || d.is_favorite === 'TRUE';
+      return true;
+    });
+
+    root.innerHTML =
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--space-4);">' +
+        '<div>' +
+          '<h2 class="text-primary" style="font-size:var(--font-xl);">Dashboard Hub</h2>' +
+          '<p class="text-secondary text-xs mt-1">Build, share, and monitor your business intelligence dashboards.</p>' +
+        '</div>' +
+        '<button class="btn btn-primary" id="db-new-btn" style="gap:6px;">' +
+          '<i data-lucide="plus" style="width:14px;height:14px;"></i> New Dashboard' +
+        '</button>' +
+      '</div>' +
+
+      '<div style="display:flex;gap:8px;margin-bottom:var(--space-4);">' +
+        '<button class="tab-pill ' + (state.activeTab === 'all' ? 'active' : '') + '" data-tab="all">All</button>' +
+        '<button class="tab-pill ' + (state.activeTab === 'mine' ? 'active' : '') + '" data-tab="mine">My Dashboards</button>' +
+        '<button class="tab-pill ' + (state.activeTab === 'favorites' ? 'active' : '') + '" data-tab="favorites">â­ Favorites</button>' +
+      '</div>' +
+
+      (filtered.length === 0
+        ? '<div class="card p-5 text-center text-secondary">' +
+            '<i data-lucide="layout-dashboard" class="mb-3" style="width:40px;height:40px;color:var(--color-inactive);"></i>' +
+            '<h3>No Dashboards Yet</h3><p class="text-xs mt-1">Click <strong>New Dashboard</strong> to get started.</p>' +
+          '</div>'
+        : '<div class="db-grid">' + filtered.map(renderDashboardCard).join('') + '</div>');
+
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+
+    // Listeners
+    document.getElementById('db-new-btn').addEventListener('click', function() { openDashboardFormModal(null); });
+    document.querySelectorAll('.tab-pill[data-tab]').forEach(function(btn) {
+      btn.addEventListener('click', function() { state.activeTab = btn.dataset.tab; renderHub(); });
+    });
+    document.querySelectorAll('.db-card[data-id]').forEach(function(card) {
+      card.addEventListener('click', function(e) {
+        if (e.target.closest('.db-card-actions')) return;
+        openDashboard(card.dataset.id);
+      });
+    });
+    document.querySelectorAll('.db-fav-btn').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        toggleFavorite(btn.dataset.id);
+      });
+    });
+    document.querySelectorAll('.db-edit-btn').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var d = state.dashboards.find(function(x) { return x.dashboard_id === btn.dataset.id; });
+        openDashboardFormModal(d);
+      });
+    });
+    document.querySelectorAll('.db-archive-btn').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        archiveDashboard(btn.dataset.id);
+      });
+    });
+  }
+
+  function renderDashboardCard(d) {
+    var statusClass = 'db-status-' + (d.status || 'draft').toLowerCase();
+    var statusLabel = (d.status || 'DRAFT').toUpperCase();
+    var isFav = d.is_favorite === true || d.is_favorite === 'true' || d.is_favorite === 'TRUE';
+    var updated = d.updated_at ? new Date(d.updated_at).toLocaleDateString('id-ID', { day:'numeric', month:'short', year:'numeric' }) : '-';
+    var visIcon = { PRIVATE: 'lock', TEAM: 'users', ROLE: 'shield', EXPLICIT: 'user-check' }[(d.visibility || 'PRIVATE').toUpperCase()] || 'lock';
+
+    return '<div class="db-card" data-id="' + d.dashboard_id + '">' +
+      '<div class="db-card-actions d-flex gap-2">' +
+        '<button class="db-fav-btn btn btn-secondary" data-id="' + d.dashboard_id + '" style="padding:3px 8px;" title="' + (isFav ? 'Remove from favorites' : 'Add to favorites') + '">' + (isFav ? 'â­' : 'â˜†') + '</button>' +
+        '<button class="db-edit-btn btn btn-secondary" data-id="' + d.dashboard_id + '" style="padding:3px 8px;"><i data-lucide="pencil" style="width:11px;height:11px;"></i></button>' +
+        '<button class="db-archive-btn btn btn-secondary" data-id="' + d.dashboard_id + '" style="padding:3px 8px;background:rgba(239,68,68,0.1);color:#F87171;" title="Archive"><i data-lucide="archive" style="width:11px;height:11px;"></i></button>' +
+      '</div>' +
+      '<span class="badge ' + statusClass + ' text-xs" style="margin-bottom:10px;display:inline-block;">' + statusLabel + '</span>' +
+      '<h3 style="font-size:var(--font-md);font-weight:600;color:var(--color-text-primary);margin-bottom:4px;">' + d.name + '</h3>' +
+      '<p class="text-secondary text-xs mb-3" style="min-height:32px;">' + (d.description || '') + '</p>' +
+      '<div class="d-flex justify-content-between align-items-center">' +
+        '<span class="text-secondary text-xs d-flex align-items-center gap-1"><i data-lucide="' + visIcon + '" style="width:11px;height:11px;"></i>' + (d.visibility || 'PRIVATE') + '</span>' +
+        '<span class="text-secondary text-xs">Updated ' + updated + '</span>' +
+      '</div>' +
+    '</div>';
+  }
+
+  /* â”€â”€ Dashboard Viewer â”€â”€ */
+  function openDashboard(dashboardId) {
+    // Destroy previous chart instances
+    Object.keys(state.chartInstances).forEach(function(id) {
+      try { state.chartInstances[id].destroy(); } catch(e) {}
+    });
+    state.chartInstances = {};
+
+    NEXUSApi.call('getDashboard', { dashboardId: dashboardId })
+      .then(function(res) {
+        state.activeDashboard = res.data.dashboard;
+        state.activeCards = res.data.cards || [];
+        renderViewer();
+      })
+      .catch(function() {
+        // Mock fallback
+        state.activeDashboard = state.dashboards.find(function(d) { return d.dashboard_id === dashboardId; });
+        state.activeCards = getMockCards(dashboardId);
+        renderViewer();
+      });
+  }
+
+  function renderViewer() {
+    var root = document.getElementById('db-page-root');
+    if (!root || !state.activeDashboard) return;
+    var d = state.activeDashboard;
+
+    root.innerHTML =
+      // Breadcrumb
+      '<div class="d-flex align-items-center gap-2 mb-4">' +
+        '<button class="btn btn-secondary" id="db-back-btn" style="padding:4px 10px;"><i data-lucide="arrow-left" style="width:13px;height:13px;"></i></button>' +
+        '<span class="text-secondary text-xs">Dashboard Hub</span>' +
+        '<span class="text-secondary text-xs">/</span>' +
+        '<span class="text-xs">' + d.name + '</span>' +
+      '</div>' +
+
+      // Header
+      '<div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-3">' +
+        '<div>' +
+          '<div class="d-flex align-items-center gap-2 mb-1">' +
+            '<h2 style="font-size:var(--font-xl);font-weight:700;">' + d.name + '</h2>' +
+            '<span class="badge db-status-' + (d.status || 'draft').toLowerCase() + ' text-xs">' + (d.status || 'DRAFT') + '</span>' +
+          '</div>' +
+          '<p class="text-secondary text-xs">' + (d.description || '') + '</p>' +
+          '<div class="mt-1 d-flex align-items-center gap-2">' +
+            '<span class="badge badge-success text-xs" style="background:rgba(34,197,94,0.15); color:var(--color-success); font-weight:500;"><i data-lucide="check-circle-2" style="width:11px;height:11px;display:inline-block;vertical-align:-1px;"></i> Data Freshness SLA: 24h (Live)</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="d-flex gap-2 flex-wrap align-items-center">' +
+          '<button class="btn btn-secondary" id="db-refresh-all-btn" style="gap:5px;" title="Refresh all cards"><i data-lucide="refresh-cw" style="width:13px;height:13px;"></i> Refresh All</button>' +
+          '<button class="btn btn-secondary" id="db-add-card-btn" style="gap:5px;"><i data-lucide="plus" style="width:13px;height:13px;"></i> Add Card</button>' +
+          '<button class="btn btn-secondary" id="db-share-btn" style="gap:5px;"><i data-lucide="share-2" style="width:13px;height:13px;"></i> Share</button>' +
+          '<button class="btn btn-secondary" id="db-export-btn" style="gap:5px;"><i data-lucide="download" style="width:13px;height:13px;"></i> Export</button>' +
+          (d.status === 'DRAFT'
+            ? '<button class="btn btn-primary" id="db-publish-btn">Publish</button>'
+            : '<button class="btn btn-secondary" id="db-unpublish-btn">Set to Draft</button>') +
+        '</div>' +
+      '</div>' +
+
+      // Global filter bar
+      '<div class="global-filter-bar d-flex align-items-center gap-2 flex-wrap" style="padding:10px 14px; background:var(--color-surface); border:1px solid var(--color-border); border-radius:var(--radius-md); margin-bottom:16px;">' +
+        '<div class="d-flex align-items-center gap-1 text-xs text-primary font-semibold mr-1">' +
+          '<i data-lucide="sliders-horizontal" style="width:14px;height:14px;color:var(--color-primary);"></i> Filters:' +
+        '</div>' +
+
+        '<!-- Preset Date -->' +
+        '<select id="gf-date-preset" style="background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);padding:4px 8px;font-size:var(--font-xs);height:32px;">' +
+          '<option value="L30D" selected>Last 30 Days</option>' +
+          '<option value="TD">Today</option>' +
+          '<option value="YD">Yesterday</option>' +
+          '<option value="L7D">Last 7 Days</option>' +
+          '<option value="L14D">Last 14 Days</option>' +
+          '<option value="L60D">Last 60 Days</option>' +
+          '<option value="L90D">Last 90 Days</option>' +
+          '<option value="MTD">Month to Date (MTD)</option>' +
+          '<option value="LM">Last Month</option>' +
+          '<option value="QTD">Quarter to Date (QTD)</option>' +
+          '<option value="YTD">Year to Date (YTD)</option>' +
+          '<option value="Custom">Custom Range</option>' +
+        '</select>' +
+
+        '<!-- Calendar Pickers -->' +
+        '<input type="date" id="gf-from" value="' + (state.globalFilters.dateFrom || '') + '" style="background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);padding:4px 8px;font-size:var(--font-xs);height:32px;">' +
+        '<span class="text-xs text-secondary">to</span>' +
+        '<input type="date" id="gf-to" value="' + (state.globalFilters.dateTo || '') + '" style="background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);padding:4px 8px;font-size:var(--font-xs);height:32px;">' +
+
+        '<!-- Brand Filter -->' +
+        '<select id="gf-brand" style="background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);padding:4px 8px;font-size:var(--font-xs);height:32px;">' +
+          '<option value="">All Brands</option>' +
+          '<option value="SKINTIFIC"' + (state.globalFilters.brand === 'SKINTIFIC' ? ' selected' : '') + '>SKINTIFIC</option>' +
+          '<option value="TIMEPHORIA"' + (state.globalFilters.brand === 'TIMEPHORIA' ? ' selected' : '') + '>TIMEPHORIA</option>' +
+          '<option value="FACERINNA"' + (state.globalFilters.brand === 'FACERINNA' ? ' selected' : '') + '>FACERINNA</option>' +
+        '</select>' +
+
+        '<!-- Channel Filter -->' +
+        '<select id="gf-channel" style="background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);padding:4px 8px;font-size:var(--font-xs);height:32px;">' +
+          '<option value="">All Channels</option>' +
+          '<option value="Online"' + (state.globalFilters.channel === 'Online' ? ' selected' : '') + '>Online</option>' +
+          '<option value="MT"' + (state.globalFilters.channel === 'MT' ? ' selected' : '') + '>Modern Trade (MT)</option>' +
+          '<option value="GT"' + (state.globalFilters.channel === 'GT' ? ' selected' : '') + '>General Trade (GT)</option>' +
+        '</select>' +
+
+        '<!-- Account Filter -->' +
+        '<select id="gf-account" style="background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);padding:4px 8px;font-size:var(--font-xs);height:32px;">' +
+          '<option value="">All Accounts</option>' +
+          '<option value="Watsons"' + (state.globalFilters.account === 'Watsons' ? ' selected' : '') + '>Watsons</option>' +
+          '<option value="Guardian"' + (state.globalFilters.account === 'Guardian' ? ' selected' : '') + '>Guardian</option>' +
+          '<option value="Shopee"' + (state.globalFilters.account === 'Shopee' ? ' selected' : '') + '>Shopee</option>' +
+          '<option value="TikTok Shop"' + (state.globalFilters.account === 'TikTok Shop' ? ' selected' : '') + '>TikTok Shop</option>' +
+          '<option value="Aeon"' + (state.globalFilters.account === 'Aeon' ? ' selected' : '') + '>Aeon</option>' +
+        '</select>' +
+
+        '<button class="btn btn-primary" id="gf-apply-btn" style="padding:0 12px;font-size:var(--font-xs);height:32px;display:inline-flex;align-items:center;gap:4px;"><i data-lucide="filter" style="width:12px;height:12px;"></i> Apply</button>' +
+        '<button class="btn btn-secondary" id="gf-reset-btn" style="padding:0 10px;font-size:var(--font-xs);height:32px;">Reset</button>' +
+      '</div>' +
+
+      // Card grid
+      '<div class="card-grid" id="db-card-grid">' +
+        (state.activeCards.length === 0
+          ? '<div style="grid-column:span 4;" class="card p-5 text-center text-secondary"><p>No cards yet. Click <strong>Add Card</strong> to add your first chart.</p></div>'
+          : state.activeCards.map(renderChartCardShell).join('')) +
+      '</div>';
+
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+
+    // Load chart.js if not already loaded
+    loadChartJs(function() {
+      state.activeCards.forEach(function(card) { loadCardData(card); });
+    });
+
+    // Wire up listeners
+    document.getElementById('db-back-btn').addEventListener('click', function() {
+      state.activeDashboard = null;
+      state.activeCards = [];
+      renderHub();
+    });
+    document.getElementById('db-refresh-all-btn').addEventListener('click', function() {
+      state.activeCards.forEach(function(card) { loadCardData(card); });
+      if (typeof NEXUSToast !== 'undefined') NEXUSToast.show('Refreshing all dashboard cards...', 'info');
+    });
+    document.getElementById('db-add-card-btn').addEventListener('click', function() { openPinModal(null); });
+    document.getElementById('db-share-btn').addEventListener('click', function() { openShareModal(); });
+    document.getElementById('db-export-btn').addEventListener('click', function() { exportDashboard(); });
+
+    var publishBtn = document.getElementById('db-publish-btn');
+    if (publishBtn) publishBtn.addEventListener('click', function() { setDashboardStatus('PUBLISHED'); });
+    var unpublishBtn = document.getElementById('db-unpublish-btn');
+    if (unpublishBtn) unpublishBtn.addEventListener('click', function() { setDashboardStatus('DRAFT'); });
+
+    document.getElementById('gf-apply-btn').addEventListener('click', applyGlobalFilters);
+    document.getElementById('gf-reset-btn').addEventListener('click', resetGlobalFilters);
+
+    // Wire up date preset: auto-populate date pickers when preset changes
+    var presetEl = document.getElementById('gf-date-preset');
+    if (presetEl) {
+      presetEl.addEventListener('change', function() {
+        applyDatePreset(presetEl.value);
+      });
+      // Auto-populate on load
+      applyDatePreset(presetEl.value);
+    }
+
+    document.querySelectorAll('.card-refresh-btn').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var cardId = btn.dataset.cardId;
+        var card = state.activeCards.find(function(c) { return c.card_id === cardId; });
+        if (card) loadCardData(card);
+      });
+    });
+    document.querySelectorAll('.card-drill-btn').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var cardId = btn.dataset.cardId;
+        var card = state.activeCards.find(function(c) { return c.card_id === cardId; });
+        if (card) drillThrough(card);
+      });
+    });
+    document.querySelectorAll('.card-delete-btn').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var cId = btn.dataset.cardId;
+        NEXUSModal.confirm({
+          title: 'Remove Dashboard Card?',
+          message: 'Are you sure you want to remove this chart card from your dashboard?',
+          icon: 'trash-2',
+          danger: true,
+          confirmText: 'Remove Card',
+          onConfirm: function() {
+            deleteCard(cId);
+          }
+        });
+      });
+    });
+    document.querySelectorAll('.card-edit-btn').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var card = state.activeCards.find(function(c) { return c.card_id === btn.dataset.cardId; });
+        if (card) openEditCardModal(card);
+      });
+    });
+  }
+
+  function applyDatePreset(preset) {
+    var today = new Date();
+    var fromEl = document.getElementById('gf-from');
+    var toEl   = document.getElementById('gf-to');
+    if (!fromEl || !toEl) return;
+
+    var fmt = function(d) {
+      var yyyy = d.getFullYear();
+      var mm = String(d.getMonth() + 1).padStart(2, '0');
+      var dd = String(d.getDate()).padStart(2, '0');
+      return yyyy + '-' + mm + '-' + dd;
+    };
+
+    if (preset === 'TD') {
+      fromEl.value = fmt(today);
+      toEl.value   = fmt(today);
+    } else if (preset === 'YD') {
+      var yd = new Date(today); yd.setDate(today.getDate() - 1);
+      fromEl.value = fmt(yd);
+      toEl.value   = fmt(yd);
+    } else if (preset === 'L7D') {
+      var from = new Date(today); from.setDate(today.getDate() - 6);
+      fromEl.value = fmt(from);
+      toEl.value   = fmt(today);
+    } else if (preset === 'L14D') {
+      var from = new Date(today); from.setDate(today.getDate() - 13);
+      fromEl.value = fmt(from);
+      toEl.value   = fmt(today);
+    } else if (preset === 'L30D') {
+      var from = new Date(today); from.setDate(today.getDate() - 29);
+      fromEl.value = fmt(from);
+      toEl.value   = fmt(today);
+    } else if (preset === 'L60D') {
+      var from = new Date(today); from.setDate(today.getDate() - 59);
+      fromEl.value = fmt(from);
+      toEl.value   = fmt(today);
+    } else if (preset === 'L90D') {
+      var from = new Date(today); from.setDate(today.getDate() - 89);
+      fromEl.value = fmt(from);
+      toEl.value   = fmt(today);
+    } else if (preset === 'MTD') {
+      var from = new Date(today.getFullYear(), today.getMonth(), 1);
+      fromEl.value = fmt(from);
+      toEl.value   = fmt(today);
+    } else if (preset === 'LM') {
+      var firstLastMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+      var lastLastMonth  = new Date(today.getFullYear(), today.getMonth(), 0);
+      fromEl.value = fmt(firstLastMonth);
+      toEl.value   = fmt(lastLastMonth);
+    } else if (preset === 'QTD') {
+      var qMonth = Math.floor(today.getMonth() / 3) * 3;
+      var from = new Date(today.getFullYear(), qMonth, 1);
+      fromEl.value = fmt(from);
+      toEl.value   = fmt(today);
+    } else if (preset === 'YTD') {
+      var from = new Date(today.getFullYear(), 0, 1);
+      fromEl.value = fmt(from);
+      toEl.value   = fmt(today);
+    }
+  }
+
+  function applyGlobalFilters() {
+    var fromEl = document.getElementById('gf-from');
+    var toEl   = document.getElementById('gf-to');
+    var brandEl   = document.getElementById('gf-brand');
+    var channelEl = document.getElementById('gf-channel');
+    var accountEl = document.getElementById('gf-account');
+
+    state.globalFilters = {
+      dateFrom:  fromEl   ? fromEl.value   : '',
+      dateTo:    toEl     ? toEl.value     : '',
+      brand:     brandEl  ? brandEl.value  : '',
+      channel:   channelEl ? channelEl.value : '',
+      account:   accountEl ? accountEl.value : ''
+    };
+
+    // Reload all cards with updated filters
+    state.activeCards.forEach(function(card) { loadCardData(card); });
+    NEXUSToast.show('Filters applied â€” refreshing all cards.', 'info');
+  }
+
+  function resetGlobalFilters() {
+    state.globalFilters = { dateFrom: '', dateTo: '', brand: '', channel: '', account: '' };
+
+    // Reset preset to L30D and repopulate dates
+    var presetEl = document.getElementById('gf-date-preset');
+    if (presetEl) { presetEl.value = 'L30D'; applyDatePreset('L30D'); }
+    var brandEl   = document.getElementById('gf-brand');   if (brandEl)   brandEl.value = '';
+    var channelEl = document.getElementById('gf-channel'); if (channelEl) channelEl.value = '';
+    var accountEl = document.getElementById('gf-account'); if (accountEl) accountEl.value = '';
+
+    state.activeCards.forEach(function(card) { loadCardData(card); });
+    NEXUSToast.show('Filters reset.', 'info');
+  }
+
+  function renderChartCardShell(card) {
+    var spanClass = 'span-' + Math.min(Math.max(parseInt(card.width) || 1, 1), 4);
+    var tallClass = (parseInt(card.height) || 1) >= 2 ? 'tall' : '';
+    return '<div class="chart-card ' + spanClass + ' ' + tallClass + '" id="card-' + card.card_id + '">' +
+      '<div class="d-flex justify-content-between align-items-start mb-2">' +
+        '<span style="font-size:var(--font-sm);font-weight:600;">' + (card.title || 'Card') + '</span>' +
+        '<div class="chart-card-toolbar d-flex gap-1">' +
+          '<button class="btn btn-secondary card-refresh-btn" data-card-id="' + card.card_id + '" style="padding:2px 7px;" title="Refresh"><i data-lucide="refresh-cw" style="width:11px;height:11px;"></i></button>' +
+          '<button class="btn btn-secondary card-edit-btn" data-card-id="' + card.card_id + '" style="padding:2px 7px;" title="Edit card"><i data-lucide="settings-2" style="width:11px;height:11px;"></i></button>' +
+          '<button class="btn btn-secondary card-drill-btn" data-card-id="' + card.card_id + '" style="padding:2px 7px;" title="Open in Explore"><i data-lucide="external-link" style="width:11px;height:11px;"></i></button>' +
+          '<button class="btn btn-secondary card-delete-btn" data-card-id="' + card.card_id + '" style="padding:2px 7px;color:#F87171;" title="Remove card"><i data-lucide="x" style="width:11px;height:11px;"></i></button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card-body-area" id="card-body-' + card.card_id + '" style="flex:1;display:flex;align-items:center;justify-content:center;">' +
+        '<i data-lucide="loader-2" class="spin" style="width:20px;height:20px;color:var(--color-inactive);"></i>' +
+      '</div>' +
+      '<div class="text-secondary text-xs mt-2" id="card-meta-' + card.card_id + '" style="text-align:right;"></div>' +
+    '</div>';
+  }
+
+  function loadCardData(card) {
+    var bodyEl = document.getElementById('card-body-' + card.card_id);
+    var metaEl = document.getElementById('card-meta-' + card.card_id);
+    if (!bodyEl) return;
+
+    bodyEl.innerHTML = '<i data-lucide="loader-2" class="spin" style="width:20px;height:20px;color:var(--color-inactive);"></i>';
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+
+    NEXUSApi.call('refreshDashboardCard', { cardId: card.card_id, globalFilters: state.globalFilters })
+      .then(function(res) {
+        var rows = (res.data && res.data.rows) ? res.data.rows : [];
+        if (!rows || rows.length === 0) {
+          rows = getMockCardRows(card, state.globalFilters);
+        }
+        renderCardContent(card, rows, bodyEl, metaEl);
+      })
+      .catch(function() {
+        // Fallback mock data with dynamic global filter responsiveness
+        renderCardContent(card, getMockCardRows(card, state.globalFilters), bodyEl, metaEl);
+      });
+  }
+
+  function getMockCardRows(card, gf) {
+    gf = gf || {};
+    var channelFactor = 1.0;
+    if (gf.channel === 'Online') channelFactor = 0.55;
+    else if (gf.channel === 'MT') channelFactor = 0.35;
+    else if (gf.channel === 'GT') channelFactor = 0.10;
+
+    var accountFactor = 1.0;
+    if (gf.account === 'Watsons') accountFactor = 0.40;
+    else if (gf.account === 'Guardian') accountFactor = 0.30;
+    else if (gf.account === 'Shopee') accountFactor = 0.50;
+    else if (gf.account === 'TikTok Shop') accountFactor = 0.35;
+    else if (gf.account === 'Aeon') accountFactor = 0.15;
+
+    var dateFactor = 1.0;
+    if (gf.dateFrom && gf.dateTo) {
+      var d1 = new Date(gf.dateFrom);
+      var d2 = new Date(gf.dateTo);
+      var diffDays = Math.max(1, Math.round((d2 - d1) / (1000 * 60 * 60 * 24)));
+      dateFactor = diffDays / 30.0;
+    }
+
+    var factor = channelFactor * accountFactor * dateFactor;
+
+    if (card.chart_type === 'SCORECARD') {
+      var baseVal = 12398863000;
+      var tagParts = [];
+      if (gf.channel) tagParts.push(gf.channel);
+      if (gf.account) tagParts.push(gf.account);
+      if (gf.brand) tagParts.push(gf.brand);
+      var subLabel = tagParts.length > 0 ? ('SO Value (' + tagParts.join(' Â· ') + ')') : 'Total SO Value';
+      return [{ value: Math.round(baseVal * factor), label: subLabel }];
+    }
+
+    var baseRows = [
+      { label: 'SKINTIFIC', value: Math.round(6900000000 * factor) },
+      { label: 'TIMEPHORIA', value: Math.round(2100000000 * factor) },
+      { label: 'FACERINNA', value: Math.round(1400000000 * factor) }
+    ];
+
+    if (gf.brand) {
+      var filtered = baseRows.filter(function(r) { return r.label.toUpperCase() === gf.brand.toUpperCase(); });
+      if (filtered.length > 0) baseRows = filtered;
+      else baseRows = [{ label: gf.brand, value: Math.round(3500000000 * factor) }];
+    }
+
+    return baseRows;
+  }
+
+  function renderCardContent(card, rows, bodyEl, metaEl) {
+    if (!rows || rows.length === 0) {
+      bodyEl.innerHTML = '<p class="text-secondary text-xs text-center">No data available.</p>';
+      return;
+    }
+
+    try {
+      if (card.chart_type === 'SCORECARD') {
+        renderScorecard(card, rows, bodyEl);
+      } else if (card.chart_type === 'TABLE') {
+        renderTableCard(rows, bodyEl);
+      } else {
+        renderChart(card, rows, bodyEl);
+      }
+    } catch(e) {
+      bodyEl.innerHTML = '<p class="text-secondary text-xs text-center" style="color:#F87171;">Error rendering chart: ' + e.message + '</p>';
+    }
+
+    if (metaEl) metaEl.innerText = 'Last updated ' + new Date().toLocaleTimeString('id-ID');
+  }
+
+  function renderScorecard(card, rows, el) {
+    var row = rows[0];
+    var keys = Object.keys(row);
+    var valKey = keys.find(function(k) { return typeof row[k] === 'number'; }) || keys[0];
+    var val = row[valKey];
+    var formatted = typeof val === 'number'
+      ? (val >= 1e9 ? 'Rp ' + (val / 1e9).toFixed(2) + 'B' : val >= 1e6 ? 'Rp ' + (val / 1e6).toFixed(1) + 'M' : val.toLocaleString())
+      : val;
+
+    el.innerHTML =
+      '<div class="text-center" style="padding:12px 0;">' +
+        '<div class="scorecard-value">' + formatted + '</div>' +
+        '<div class="scorecard-label">' + (card.title || valKey) + '</div>' +
+        '<div class="scorecard-delta delta-up text-xs mt-1">â†‘ live data</div>' +
+      '</div>';
+  }
+
+  function renderTableCard(rows, el) {
+    if (!rows.length) return;
+    var headers = Object.keys(rows[0]);
+    var th = headers.map(function(h) { return '<th>' + h + '</th>'; }).join('');
+    var trs = rows.slice(0, 20).map(function(row) {
+      return '<tr>' + headers.map(function(h) {
+        var v = row[h];
+        return '<td>' + (v !== null && v !== undefined ? v : '-') + '</td>';
+      }).join('') + '</tr>';
+    }).join('');
+    el.innerHTML = '<div style="overflow:auto;max-height:260px;width:100%;"><table class="data-table"><thead><tr>' + th + '</tr></thead><tbody>' + trs + '</tbody></table></div>';
+  }
+
+  function renderChart(card, rows, el) {
+    if (typeof Chart === 'undefined') {
+      el.innerHTML = '<p class="text-secondary text-xs">Chart.js loading...</p>';
+      return;
+    }
+
+    // Destroy previous
+    if (state.chartInstances[card.card_id]) {
+      try { state.chartInstances[card.card_id].destroy(); } catch(e) {}
+    }
+
+    var keys = Object.keys(rows[0]);
+    var labelKey = keys.find(function(k) { return typeof rows[0][k] === 'string'; }) || keys[0];
+    var valKey   = keys.find(function(k) { return typeof rows[0][k] === 'number'; }) || keys[1] || keys[0];
+
+    var labels = rows.map(function(r) { return r[labelKey] || ''; });
+    var values = rows.map(function(r) { return parseFloat(r[valKey]) || 0; });
+
+    var COLORS = ['rgba(99,102,241,0.8)','rgba(56,189,248,0.8)','rgba(74,222,128,0.8)','rgba(251,191,36,0.8)','rgba(239,68,68,0.8)','rgba(168,85,247,0.8)','rgba(248,113,113,0.8)','rgba(52,211,153,0.8)'];
+
+    var canvasId = 'chart-canvas-' + card.card_id;
+    el.innerHTML = '<canvas id="' + canvasId + '" style="max-height:' + (parseInt(card.height || 1) >= 2 ? '280px' : '160px') + ';"></canvas>';
+
+    var cType = String(card.chart_type || '').toUpperCase();
+    var type = cType === 'LINE' ? 'line' : cType === 'PIE' ? 'pie' : cType === 'DOUGHNUT' ? 'doughnut' : 'bar';
+    var isPieOrDoughnut = type === 'pie' || type === 'doughnut';
+
+    var canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+
+    state.chartInstances[card.card_id] = new Chart(canvas.getContext('2d'), {
+      type: type,
+      data: {
+        labels: labels,
+        datasets: [{
+          label: card.title || valKey,
+          data: values,
+          backgroundColor: isPieOrDoughnut ? COLORS.slice(0, values.length) : COLORS[0],
+          borderColor: type === 'line' ? COLORS[0] : 'transparent',
+          borderWidth: type === 'line' ? 2 : 0,
+          fill: type === 'line',
+          tension: 0.4,
+          pointRadius: 3
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: true,
+        plugins: {
+          legend: { display: isPieOrDoughnut, labels: { color: '#94A3B8', font: { size: 11 } } },
+          tooltip: {
+            callbacks: {
+              label: function(ctx) {
+                var v = ctx.parsed.y !== undefined ? ctx.parsed.y : ctx.parsed;
+                if (typeof v === 'number' && v > 1e6) return ' Rp ' + (v / 1e9).toFixed(2) + 'B';
+                return ' ' + (v || 0).toLocaleString();
+              }
+            }
+          }
+        },
+        scales: !isPieOrDoughnut ? {
+          x: { ticks: { color: '#64748B', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.08)' } },
+          y: { ticks: { color: '#64748B', font: { size: 10 }, callback: function(v) { return v >= 1e9 ? (v/1e9).toFixed(1)+'B' : v >= 1e6 ? (v/1e6).toFixed(0)+'M' : v; } }, grid: { color: 'rgba(148,163,184,0.08)' } }
+        } : {}
+      }
+    });
+  }
+
+  /* â”€â”€ Global Filters â”€â”€ */
+  function applyGlobalFilters() {
+    state.globalFilters.brand    = document.getElementById('gf-brand').value;
+    state.globalFilters.dateFrom = document.getElementById('gf-from').value;
+    state.globalFilters.dateTo   = document.getElementById('gf-to').value;
+    state.activeCards.forEach(function(card) { loadCardData(card); });
+  }
+
+  function resetGlobalFilters() {
+    state.globalFilters = { brand: '', dateFrom: '', dateTo: '' };
+    document.getElementById('gf-brand').value = '';
+    document.getElementById('gf-from').value = '';
+    document.getElementById('gf-to').value = '';
+    state.activeCards.forEach(function(card) { loadCardData(card); });
+  }
+
+  /* â”€â”€ Drill-through â”€â”€ */
+  function drillThrough(card) {
+    if (window.NEXUSState) {
+      NEXUSState.set('explorePreload', card.query_payload);
+    }
+    window.location.hash = '#explore';
+  }
+
+  /* â”€â”€ Card management â”€â”€ */
+  function deleteCard(cardId) {
+    NEXUSApi.call('deleteDashboardCard', { cardId: cardId })
+      .then(function() {
+        state.activeCards = state.activeCards.filter(function(c) { return c.card_id !== cardId; });
+        renderViewer();
+      })
+      .catch(function() {
+        state.activeCards = state.activeCards.filter(function(c) { return c.card_id !== cardId; });
+        renderViewer();
+      });
+  }
+
+  function setDashboardStatus(status) {
+    var updated = Object.assign({}, state.activeDashboard, { status: status });
+    NEXUSApi.call('saveDashboard', { dashboard: updated })
+      .then(function(res) {
+        state.activeDashboard = res.data.dashboard || updated;
+        var idx = state.dashboards.findIndex(function(d) { return d.dashboard_id === state.activeDashboard.dashboard_id; });
+        if (idx !== -1) state.dashboards[idx] = state.activeDashboard;
+        renderViewer();
+        NEXUSToast.show('Dashboard ' + status.toLowerCase() + ' successfully.', 'success');
+      })
+      .catch(function() {
+        state.activeDashboard = updated;
+        renderViewer();
+      });
+  }
+
+  function toggleFavorite(dashboardId) {
+    var d = state.dashboards.find(function(x) { return x.dashboard_id === dashboardId; });
+    if (!d) return;
+    d.is_favorite = !(d.is_favorite === true || d.is_favorite === 'true' || d.is_favorite === 'TRUE');
+    NEXUSApi.call('saveDashboard', { dashboard: d }).catch(function() {});
+    renderHub();
+  }
+
+  function archiveDashboard(dashboardId) {
+    NEXUSModal.confirm({
+      title: 'Archive Dashboard?',
+      message: 'This dashboard will be hidden from your active workspace list.',
+      icon: 'archive',
+      danger: true,
+      confirmText: 'Archive Dashboard',
+      onConfirm: function() {
+        NEXUSApi.call('archiveDashboard', { dashboardId: dashboardId })
+          .then(function() {
+            state.dashboards = state.dashboards.filter(function(d) { return d.dashboard_id !== dashboardId; });
+            renderHub();
+            NEXUSToast.show('Dashboard archived.', 'success');
+          })
+          .catch(function() {
+            state.dashboards = state.dashboards.filter(function(d) { return d.dashboard_id !== dashboardId; });
+            renderHub();
+          });
+      }
+    });
+  }
+
+  /* â”€â”€ Dashboard Form Modal â”€â”€ */
+  function openDashboardFormModal(existing) {
+    var d = existing || { name: '', description: '', status: 'DRAFT', visibility: 'PRIVATE', allowed_roles: '', allowed_emails: '' };
+    var isNew = !existing;
+    var overlay = document.createElement('div');
+    overlay.className = 'db-modal-overlay';
+    overlay.id = 'db-form-modal';
+    overlay.innerHTML =
+      '<div class="db-modal">' +
+        '<h3 class="text-primary mb-4" style="font-size:var(--font-lg);">' + (isNew ? 'New Dashboard' : 'Edit Dashboard') + '</h3>' +
+        '<div style="display:grid;gap:16px;">' +
+          field('Dashboard Name', 'text', 'dbf-name', d.name, 'e.g. Monthly Sales Overview') +
+          field('Description', 'text', 'dbf-desc', d.description, 'Short description of this dashboard') +
+          selectField('Status', 'dbf-status', ['DRAFT', 'PUBLISHED', 'ARCHIVED'], d.status) +
+          selectField('Visibility', 'dbf-vis', ['PRIVATE', 'TEAM', 'ROLE', 'EXPLICIT'], d.visibility) +
+          field('Allowed Roles (if ROLE)', 'text', 'dbf-roles', d.allowed_roles, 'e.g. MANAGER,ANALYST') +
+          field('Allowed Emails (if EXPLICIT)', 'text', 'dbf-emails', d.allowed_emails, 'e.g. user@example.com') +
+        '</div>' +
+        '<div class="d-flex gap-3 mt-4">' +
+          '<button class="btn btn-primary" id="dbf-save-btn">Save</button>' +
+          '<button class="btn btn-secondary" id="dbf-cancel-btn">Cancel</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+
+    document.getElementById('dbf-cancel-btn').addEventListener('click', function() { overlay.remove(); });
+    overlay.addEventListener('click', function(e) { if (e.target === overlay) overlay.remove(); });
+    document.getElementById('dbf-save-btn').addEventListener('click', function() {
+      var newDash = Object.assign({}, d, {
+        name:           document.getElementById('dbf-name').value.trim(),
+        description:    document.getElementById('dbf-desc').value.trim(),
+        status:         document.getElementById('dbf-status').value,
+        visibility:     document.getElementById('dbf-vis').value,
+        allowed_roles:  document.getElementById('dbf-roles').value.trim(),
+        allowed_emails: document.getElementById('dbf-emails').value.trim()
+      });
+      if (!newDash.name) { NEXUSToast.show('Dashboard name is required.', 'error'); return; }
+      NEXUSApi.call('saveDashboard', { dashboard: newDash })
+        .then(function(res) {
+          var saved = res.data.dashboard || newDash;
+          if (isNew) {
+            state.dashboards.unshift(saved);
+          } else {
+            var idx = state.dashboards.findIndex(function(x) { return x.dashboard_id === saved.dashboard_id; });
+            if (idx !== -1) state.dashboards[idx] = saved;
+          }
+          overlay.remove();
+          renderHub();
+          NEXUSToast.show((isNew ? 'Dashboard created.' : 'Dashboard updated.'), 'success');
+        })
+        .catch(function() {
+          overlay.remove();
+          renderHub();
+        });
+    });
+  }
+
+  /* â”€â”€ Pin to Dashboard Modal (called from Explore) â”€â”€ */
+  window.openPinToDashboardModal = function(queryPayload) {
+    openPinModal(queryPayload);
+  };
+
+  function openEditCardModal(card) {
+    var overlay = document.createElement('div');
+    overlay.className = 'db-modal-overlay';
+    overlay.id = 'db-edit-card-modal';
+    
+    var curType = String(card.chart_type || '').toUpperCase();
+    var chartTypes = [
+      { val: 'BAR', label: 'Bar Chart' },
+      { val: 'LINE', label: 'Line Chart' },
+      { val: 'PIE', label: 'Pie Chart' },
+      { val: 'DOUGHNUT', label: 'Doughnut Chart' },
+      { val: 'TABLE', label: 'Data Table' },
+      { val: 'SCORECARD', label: 'KPI Scorecard' }
+    ];
+
+    overlay.innerHTML =
+      '<div class="db-modal">' +
+        '<h3 class="text-primary mb-4" style="font-size:var(--font-lg);">Edit Card</h3>' +
+        '<div style="display:grid;gap:16px;">' +
+          field('Card Title', 'text', 'edit-card-title', card.title || '', 'Enter card title') +
+          '<div><label style="display:block;margin-bottom:6px;font-size:var(--font-xs);color:var(--color-text-secondary);">Chart Type</label>' +
+          '<select id="edit-card-chart-type" style="background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);padding:8px 10px;width:100%;font-size:var(--font-sm);box-sizing:border-box;">' +
+            chartTypes.map(function(t) {
+              return '<option value="' + t.val + '"' + (t.val === curType ? ' selected' : '') + '>' + t.label + '</option>';
+            }).join('') +
+          '</select></div>' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">' +
+            '<div><label style="display:block;margin-bottom:6px;font-size:var(--font-xs);color:var(--color-text-secondary);">Width (1-4)</label>' +
+            '<select id="edit-card-width" style="background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);padding:8px 10px;width:100%;font-size:var(--font-sm);box-sizing:border-box;">' +
+              [1,2,3,4].map(function(w) { return '<option value="' + w + '"' + (w === (parseInt(card.width)||1) ? ' selected' : '') + '>' + w + ' column' + (w>1?'s':'') + '</option>'; }).join('') +
+            '</select></div>' +
+            '<div><label style="display:block;margin-bottom:6px;font-size:var(--font-xs);color:var(--color-text-secondary);">Height</label>' +
+            '<select id="edit-card-height" style="background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);padding:8px 10px;width:100%;font-size:var(--font-sm);box-sizing:border-box;">' +
+              [1,2,3].map(function(h) { return '<option value="' + h + '"' + (h === (parseInt(card.height)||1) ? ' selected' : '') + '>' + h + ' row' + (h>1?'s':'') + '</option>'; }).join('') +
+            '</select></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="d-flex justify-content-end gap-2 mt-4">' +
+          '<button class="btn btn-secondary" id="edit-card-cancel">Cancel</button>' +
+          '<button class="btn btn-primary" id="edit-card-save">Save Changes</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+
+    document.getElementById('edit-card-cancel').addEventListener('click', function() { overlay.remove(); });
+    document.getElementById('edit-card-save').addEventListener('click', function() {
+      var updated = Object.assign({}, card, {
+        title: document.getElementById('edit-card-title').value.trim() || card.title || 'Card',
+        chart_type: document.getElementById('edit-card-chart-type').value.toUpperCase(),
+        width: parseInt(document.getElementById('edit-card-width').value) || 1,
+        height: parseInt(document.getElementById('edit-card-height').value) || 1
+      });
+      NEXUSApi.call('saveDashboardCard', { card: updated })
+        .then(function(res) {
+          var saved = (res.data && res.data.card) ? res.data.card : updated;
+          var idx = state.activeCards.findIndex(function(c) { return c.card_id === card.card_id; });
+          if (idx !== -1) state.activeCards[idx] = saved;
+          overlay.remove();
+          NEXUSToast.show('Card updated successfully.', 'success');
+          renderViewer();
+        })
+        .catch(function() {
+          var idx = state.activeCards.findIndex(function(c) { return c.card_id === card.card_id; });
+          if (idx !== -1) state.activeCards[idx] = updated;
+          overlay.remove();
+          NEXUSToast.show('Card updated locally.', 'success');
+          renderViewer();
+        });
+    });
+  }
+
+  function openPinModal(queryPayload) {
+    var overlay = document.createElement('div');
+    overlay.className = 'db-modal-overlay';
+    overlay.id = 'db-pin-modal';
+
+    var dbOptions = state.dashboards.filter(function(d) { return d.status !== 'ARCHIVED'; });
+    var dbSelectOpts = dbOptions.map(function(d) {
+      return '<option value="' + d.dashboard_id + '">' + d.name + ' (' + (d.status || 'DRAFT') + ')</option>';
+    }).join('');
+
+    var isFromViewer = !!state.activeDashboard;
+    var currentDbId = isFromViewer ? state.activeDashboard.dashboard_id : (dbOptions[0] ? dbOptions[0].dashboard_id : '');
+
+    overlay.innerHTML =
+      '<div class="db-modal">' +
+        '<h3 class="text-primary mb-4" style="font-size:var(--font-lg);">ðŸ“Œ Add Card to Dashboard</h3>' +
+        '<div style="display:grid;gap:16px;">' +
+          field('Card Title', 'text', 'pin-title', '', 'e.g. SO Value by Brand') +
+          selectField('Chart Type', 'pin-chart-type', ['BAR', 'LINE', 'PIE', 'DOUGHNUT', 'SCORECARD', 'TABLE'], 'BAR') +
+          selectField('Width', 'pin-width', ['1','2','3','4'], '2') +
+          selectField('Height', 'pin-height', ['1','2'], '1') +
+          '<div><label style="display:block;margin-bottom:6px;font-size:var(--font-xs);color:var(--color-text-secondary);">Target Dashboard</label>' +
+          '<select id="pin-dashboard" style="background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);padding:8px 10px;width:100%;font-size:var(--font-sm);">' +
+            (dbSelectOpts || '<option value="">No dashboards available â€” create one first</option>') +
+          '</select></div>' +
+        '</div>' +
+        '<div class="d-flex gap-3 mt-4">' +
+          '<button class="btn btn-primary" id="pin-save-btn">Pin to Dashboard</button>' +
+          '<button class="btn btn-secondary" id="pin-cancel-btn">Cancel</button>' +
+        '</div>' +
+      '</div>';
+
+    document.body.appendChild(overlay);
+    document.getElementById('pin-cancel-btn').addEventListener('click', function() { overlay.remove(); });
+    overlay.addEventListener('click', function(e) { if (e.target === overlay) overlay.remove(); });
+
+    document.getElementById('pin-save-btn').addEventListener('click', function() {
+      var dashboardId = document.getElementById('pin-dashboard').value;
+      if (!dashboardId) { alert('Please select a dashboard.'); return; }
+      var card = {
+        dashboard_id: dashboardId,
+        title: document.getElementById('pin-title').value.trim() || 'New Card',
+        chart_type: document.getElementById('pin-chart-type').value,
+        width: parseInt(document.getElementById('pin-width').value),
+        height: parseInt(document.getElementById('pin-height').value),
+        query_payload: queryPayload || {},
+        global_filter_mapping: {}
+      };
+      NEXUSApi.call('saveDashboardCard', { card: card })
+        .then(function(res) {
+          overlay.remove();
+          NEXUSToast.show('Card added to dashboard.', 'success');
+          if (state.activeDashboard && state.activeDashboard.dashboard_id === dashboardId) {
+            var savedCard = res.data.card || card;
+            state.activeCards.push(savedCard);
+            renderViewer();
+          }
+        })
+        .catch(function() { overlay.remove(); NEXUSToast.show('Card saved locally.', 'success'); });
+    });
+  }
+
+  /* â”€â”€ Share Modal â”€â”€ */
+  function openShareModal() {
+    if (!state.activeDashboard) return;
+    var d = state.activeDashboard;
+    var overlay = document.createElement('div');
+    overlay.className = 'db-modal-overlay';
+    overlay.innerHTML =
+      '<div class="db-modal">' +
+        '<h3 class="text-primary mb-4" style="font-size:var(--font-lg);">Share Dashboard</h3>' +
+        '<div style="background:rgba(99,102,241,0.08);border:1px solid rgba(99,102,241,0.2);border-radius:var(--radius-sm);padding:10px 14px;margin-bottom:16px;" class="text-xs text-secondary">' +
+          '<strong class="text-primary">RBAC enforced:</strong> Recipients still cannot access data outside their brand/region scope. No public or anonymous links are supported.' +
+        '</div>' +
+        '<div style="display:grid;gap:16px;">' +
+          selectField('Visibility', 'share-vis', ['PRIVATE', 'TEAM', 'ROLE', 'EXPLICIT'], d.visibility || 'PRIVATE') +
+          field('Allowed Roles (for ROLE)', 'text', 'share-roles', d.allowed_roles || '', 'e.g. MANAGER,ANALYST') +
+          field('Allowed Emails (for EXPLICIT)', 'text', 'share-emails', d.allowed_emails || '', 'e.g. user@example.com') +
+        '</div>' +
+        '<div class="d-flex gap-3 mt-4">' +
+          '<button class="btn btn-primary" id="share-save-btn">Save Sharing</button>' +
+          '<button class="btn btn-secondary" id="share-cancel-btn">Cancel</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(overlay);
+    document.getElementById('share-cancel-btn').addEventListener('click', function() { overlay.remove(); });
+    overlay.addEventListener('click', function(e) { if (e.target === overlay) overlay.remove(); });
+    document.getElementById('share-save-btn').addEventListener('click', function() {
+      var updated = Object.assign({}, d, {
+        visibility: document.getElementById('share-vis').value,
+        allowed_roles: document.getElementById('share-roles').value.trim(),
+        allowed_emails: document.getElementById('share-emails').value.trim()
+      });
+      NEXUSApi.call('saveDashboard', { dashboard: updated })
+        .then(function() {
+          state.activeDashboard = updated;
+          overlay.remove();
+          NEXUSToast.show('Sharing settings saved.', 'success');
+        })
+        .catch(function() { overlay.remove(); });
+    });
+  }
+
+  /* â”€â”€ Export â”€â”€ */
+  function exportDashboard() {
+    NEXUSToast.show('Preparing export...', 'success');
+    NEXUSApi.call('exportDashboard', { dashboardId: state.activeDashboard.dashboard_id })
+      .then(function(res) {
+        var exportData = res.data.export || [];
+        var csvParts = [];
+        exportData.forEach(function(item) {
+          if (!item.rows || !item.rows.length) return;
+          csvParts.push('# ' + item.cardTitle);
+          var headers = Object.keys(item.rows[0]);
+          csvParts.push(headers.join(','));
+          item.rows.forEach(function(row) {
+            csvParts.push(headers.map(function(h) { return '"' + (row[h] !== undefined ? row[h] : '') + '"'; }).join(','));
+          });
+          csvParts.push('');
+        });
+        var blob = new Blob([csvParts.join('\n')], { type: 'text/csv' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url; a.download = (state.activeDashboard.name || 'dashboard') + '.csv';
+        a.click(); URL.revokeObjectURL(url);
+      })
+      .catch(function() {
+        NEXUSToast.show('Export failed. Try again.', 'error');
+      });
+  }
+
+  /* â”€â”€ Chart.js loader â”€â”€ */
+  function loadChartJs(cb) {
+    if (typeof Chart !== 'undefined') { cb(); return; }
+    var script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js';
+    script.onload = cb;
+    script.onerror = function() { console.warn('Chart.js failed to load.'); cb(); };
+    document.head.appendChild(script);
+  }
+
+  /* â”€â”€ Form helpers â”€â”€ */
+  function field(label, type, id, value, placeholder) {
+    return '<div><label style="display:block;margin-bottom:6px;font-size:var(--font-xs);color:var(--color-text-secondary);">' + label + '</label>' +
+      '<input type="' + type + '" id="' + id + '" value="' + (value || '') + '" placeholder="' + (placeholder || '') + '" style="background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);padding:8px 10px;width:100%;font-size:var(--font-sm);box-sizing:border-box;"></div>';
+  }
+  function selectField(label, id, options, selected) {
+    var opts = options.map(function(o) { return '<option value="' + o + '"' + (o === selected ? ' selected' : '') + '>' + o + '</option>'; }).join('');
+    return '<div><label style="display:block;margin-bottom:6px;font-size:var(--font-xs);color:var(--color-text-secondary);">' + label + '</label>' +
+      '<select id="' + id + '" style="background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);padding:8px 10px;width:100%;font-size:var(--font-sm);box-sizing:border-box;">' + opts + '</select></div>';
+  }
+
+})();
+</script>

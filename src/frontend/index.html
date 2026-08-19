@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>NEXUS — BI & Decision Platform</title>
+    
+    <!-- Diagnostic Error Logger -->
+    <script>
+      window.onerror = function(message, source, lineno, colno, error) {
+        var errDiv = document.getElementById('nexus-diagnostic-error');
+        if (!errDiv) {
+          errDiv = document.createElement('div');
+          errDiv.id = 'nexus-diagnostic-error';
+          errDiv.style.position = 'fixed';
+          errDiv.style.top = '0';
+          errDiv.style.left = '0';
+          errDiv.style.width = '100%';
+          errDiv.style.backgroundColor = '#fee2e2';
+          errDiv.style.color = '#991b1b';
+          errDiv.style.padding = '20px';
+          errDiv.style.zIndex = '99999';
+          errDiv.style.fontFamily = 'monospace';
+          errDiv.style.whiteSpace = 'pre-wrap';
+          errDiv.style.borderBottom = '4px solid #ef4444';
+          document.body.appendChild(errDiv);
+        }
+        errDiv.innerHTML = '<h2>NEXUS Diagnostic: Javascript Error Detected</h2>' +
+          '<p><strong>Message:</strong> ' + message + '</p>' +
+          '<p><strong>Source:</strong> ' + source + '</p>' +
+          '<p><strong>Line:</strong> ' + lineno + ' | <strong>Col:</strong> ' + colno + '</p>' +
+          '<p><strong>Stack:</strong> ' + (error ? error.stack : 'N/A') + '</p>';
+        return false;
+      };
+    </script>
+    
+    <!-- Load Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Load Lucide Icons, Chart.js & SheetJS CDN -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    
+    <!-- Include Stylesheets -->
+    <?!= include('frontend/styles/tokens'); ?>
+    <?!= include('frontend/styles/base'); ?>
+    <?!= include('frontend/styles/components'); ?>
+    <?!= include('frontend/styles/pages'); ?>
+    
+    <style>
+      /* Prevent FOUC (Flash of Unstyled Content) and ensure font family overrides */
+      body {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Main SPA Container -->
+    <div id="app-container">
+      <!-- Left Sidebar Navigation -->
+      <aside id="sidebar">
+        <div class="sidebar-logo">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent-primary);"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+          <span>NEXUS</span>
+        </div>
+        
+        <nav class="sidebar-nav" id="sidebar-nav-container">
+          <div class="sidebar-section-title">Overview</div>
+          <a href="#home" class="sidebar-link active">
+            <i data-lucide="home"></i>
+            <span>Home</span>
+          </a>
+          <a href="#dashboards" class="sidebar-link">
+            <i data-lucide="layout-dashboard"></i>
+            <span>Executive Dashboard</span>
+          </a>
+          
+          <div class="sidebar-section-title">Analyze</div>
+          <a href="#explore" class="sidebar-link">
+            <i data-lucide="compass"></i>
+            <span>Explore</span>
+          </a>
+
+          <div class="sidebar-section-title">Intelligence</div>
+          <a href="#intelligence" class="sidebar-link">
+            <i data-lucide="brain-circuit"></i>
+            <span>Domain Intelligence</span>
+          </a>
+
+          <div class="sidebar-section-title">Library</div>
+          <a href="#dashboards" class="sidebar-link">
+            <i data-lucide="folder"></i>
+            <span>Dashboards & Workspace</span>
+          </a>
+
+          <div class="sidebar-section-title">Data</div>
+          <a href="#catalog" class="sidebar-link">
+            <i data-lucide="database"></i>
+            <span>Data Catalog</span>
+          </a>
+          <a href="#extrapolation" class="sidebar-link">
+            <i data-lucide="trending-up"></i>
+            <span>Extrapolation Manager</span>
+          </a>
+
+          <div class="sidebar-section-title">Admin</div>
+          <a href="#admin" class="sidebar-link">
+            <i data-lucide="settings"></i>
+            <span>Administration Center</span>
+          </a>
+        </nav>
+        
+        <div class="sidebar-user" id="sidebar-user-badge">
+          <!-- Rendered dynamically when user auth context loads -->
+        </div>
+      </aside>
+      
+      <!-- Right Main Workspace -->
+      <main id="main-content">
+        <!-- Top Utility Bar -->
+        <header id="topbar">
+          <div class="topbar-left">
+            <button class="btn-icon" id="sidebar-toggle-btn" aria-label="Toggle Sidebar">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-menu"><line x1="3" x2="21" y1="12" y2="12"/><line x1="3" x2="21" y1="6" y2="6"/><line x1="3" x2="21" y1="18" y2="18"/></svg>
+            </button>
+            <span class="font-semibold text-md" id="page-title-label">Home</span>
+          </div>
+          
+          <div class="topbar-right">
+            <button id="notation-toggle-btn" class="btn btn-secondary text-xs" style="padding: 4px 10px; font-size: 11px; height: 30px; display: inline-flex; align-items: center; gap: 6px;" title="Klik untuk mengganti notasi angka (Compact K/M/B/T vs Angka Penuh)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></svg>
+              <span id="notation-toggle-label">Compact (K/M/B/T)</span>
+            </button>
+
+            <div class="data-freshness-indicator" id="topbar-freshness">
+              <div class="freshness-dot"></div>
+              <span>Data Updated</span>
+            </div>
+            
+            <button class="btn-icon" id="topbar-logout-btn" title="Sign Out" aria-label="Sign Out">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-log-out"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
+            </button>
+          </div>
+        </header>
+        
+        <!-- Active Page Render Container -->
+        <div id="page-container">
+          <div class="d-flex align-items-center justify-content-center flex-1">
+            <div class="text-secondary">Loading NEXUS Workspace...</div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- Global Floating Elements -->
+    <div id="toast-container"></div>
+    <div class="nexus-modal-overlay" id="nexus-modal-overlay">
+      <div class="nexus-modal-card" id="nexus-modal-card"></div>
+    </div>
+    </div>
+
+    <!-- Include JavaScript Modules -->
+    <?!= include('frontend/js/state'); ?>
+    <?!= include('frontend/js/api'); ?>
+    <?!= include('frontend/js/permissions'); ?>
+    <?!= include('frontend/js/auth'); ?>
+    <?!= include('frontend/js/pages/home'); ?>
+    <?!= include('frontend/js/pages/catalog'); ?>
+    <?!= include('frontend/js/pages/explore'); ?>
+    <?!= include('frontend/js/pages/dashboards'); ?>
+    <?!= include('frontend/js/pages/intelligence'); ?>
+    <?!= include('frontend/js/pages/extrapolation'); ?>
+    <?!= include('frontend/js/pages/admin'); ?>
+    <?!= include('frontend/js/router'); ?>
+    <?!= include('frontend/js/app'); ?>
+  </body>
+</html>

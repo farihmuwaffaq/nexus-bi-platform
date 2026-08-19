@@ -1,0 +1,184 @@
+<style>
+/* ==========================================================================
+   PAGE-SPECIFIC OVERRIDES & SPECIFIC PANELS
+   ========================================================================== */
+
+/* 1. Authentication */
+#app-container.auth-mode, #app-container.auth-mode #main-content, #app-container.auth-mode #page-container {
+  width: 100%; height: 100%; padding: 0; overflow: auto;
+}
+.auth-screen { position: fixed; top: 0; left: 0; right: 0; bottom: 0; width: 100vw; height: 100vh; z-index: 99999; display: grid; grid-template-columns: minmax(420px, 1.08fr) minmax(480px, .92fr); background: #f7f8fa; overflow-y: auto; }
+.auth-brand-panel { min-height: 100vh; padding: clamp(36px, 5vw, 72px); display: flex; flex-direction: column; justify-content: space-between; color: #fff; background: radial-gradient(circle at 82% 18%, rgba(99,102,241,.33), transparent 30%), linear-gradient(145deg, #08101f 0%, #111a30 55%, #172554 100%); position: relative; overflow: hidden; }
+.auth-brand-panel::after { content: ''; position: absolute; width: 420px; height: 420px; right: -250px; bottom: -190px; border: 1px solid rgba(255,255,255,.12); border-radius: 50%; box-shadow: 0 0 0 72px rgba(255,255,255,.025), 0 0 0 144px rgba(255,255,255,.02); }
+.auth-brand-top { display: flex; align-items: center; gap: 14px; position: relative; z-index: 1; }
+.auth-brand-mark { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.3); border-radius: 12px; font-size: 20px; font-weight: 800; background: rgba(255,255,255,.08); }
+.auth-brand-top strong { display: block; font-size: 18px; letter-spacing: .16em; }
+.auth-brand-top span { display: block; margin-top: 2px; color: #aab6cc; font-size: 12px; }
+.auth-brand-story { max-width: 620px; position: relative; z-index: 1; }
+.auth-kicker { color: #a5b4fc; font-size: 12px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+.auth-brand-story h2 { margin: 24px 0 22px; color: #fff; font-size: clamp(48px, 6vw, 78px); line-height: .98; letter-spacing: -.055em; }
+.auth-brand-story p { max-width: 520px; color: #aebbd0; font-size: 17px; line-height: 1.75; }
+.auth-trust-row { display: flex; flex-wrap: wrap; gap: 24px; color: #bfcadb; position: relative; z-index: 1; }
+.auth-trust-row span { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; }
+.auth-trust-row svg { width: 15px; }
+.auth-form-panel { min-height: 100vh; padding: 48px clamp(32px, 7vw, 104px); display: flex; flex-direction: column; align-items: stretch; justify-content: center; }
+.auth-card { width: 100%; max-width: 480px; margin: auto; }
+.auth-eyebrow { display: inline-flex; align-items: center; gap: 8px; color: #4f46e5; font-size: 12px; font-weight: 750; letter-spacing: .11em; text-transform: uppercase; }
+.auth-eyebrow svg { width: 17px; }
+.auth-card h1 { margin: 22px 0 14px; font-size: clamp(34px, 4vw, 46px); line-height: 1.06; letter-spacing: -.04em; }
+.auth-lead { color: #667085; font-size: 16px; line-height: 1.7; }
+.google-login-btn { width: 100%; min-height: 58px; margin-top: 38px; padding: 0 20px; display: flex; align-items: center; justify-content: center; gap: 14px; border: 1px solid #d8dce5; border-radius: 10px; background: #fff; color: #172033; font: inherit; font-weight: 650; cursor: pointer; box-shadow: 0 4px 14px rgba(15,23,42,.05); transition: border-color .18s, box-shadow .18s, transform .18s; }
+.google-login-btn:hover { border-color: #9fa8bb; box-shadow: 0 10px 26px rgba(15,23,42,.09); transform: translateY(-1px); }
+.google-login-btn svg { width: 18px; margin-left: auto; }
+.google-mark { width: 24px; height: 24px; display: grid; place-items: center; margin-right: auto; border: 1px solid #e1e5ec; border-radius: 50%; color: #4285f4; font: 700 15px Arial, sans-serif; }
+.auth-privacy { margin-top: 22px; display: flex; align-items: flex-start; gap: 9px; color: #8a94a6; font-size: 12px; line-height: 1.55; }
+.auth-privacy svg { width: 15px; min-width: 15px; margin-top: 1px; }
+.auth-footer { width: 100%; max-width: 480px; margin: 40px auto 0; color: #98a1b1; font-size: 12px; }
+.auth-footer a { color: #5b61d9; font-weight: 600; }
+.auth-state-icon { width: 48px; height: 48px; display: grid; place-items: center; margin-bottom: 22px; border-radius: 13px; background: #eef2ff; color: #4f46e5; }
+.auth-text-btn { width: 100%; margin-top: 14px; border: 0; background: transparent; color: #667085; font: inherit; font-size: 13px; cursor: pointer; }
+.auth-progress { display: flex; gap: 7px; margin-bottom: 32px; }
+.auth-progress span { width: 9px; height: 9px; border-radius: 50%; background: #6366f1; animation: authPulse 1.2s infinite ease-in-out; }
+.auth-progress span:nth-child(2) { animation-delay: .15s; }
+.auth-progress span:nth-child(3) { animation-delay: .3s; }
+@keyframes authPulse { 0%, 80%, 100% { opacity: .25; transform: scale(.7); } 40% { opacity: 1; transform: scale(1); } }
+@media (max-width: 860px) {
+  .auth-screen { grid-template-columns: 1fr; }
+  .auth-brand-panel { min-height: 280px; padding: 28px; }
+  .auth-brand-story { margin: 52px 0 30px; }
+  .auth-brand-story h2 { margin: 14px 0; font-size: 42px; }
+  .auth-brand-story p, .auth-trust-row { display: none; }
+  .auth-form-panel { min-height: auto; padding: 54px 28px 30px; }
+}
+@media (max-width: 520px) {
+  .auth-brand-panel { min-height: 220px; }
+  .auth-brand-top span { display: none; }
+  .auth-brand-story { margin: 35px 0 6px; }
+  .auth-brand-story h2 { font-size: 34px; }
+  .auth-kicker { font-size: 10px; }
+  .auth-form-panel { padding-top: 44px; }
+  .auth-card h1 { font-size: 34px; }
+}
+
+/* 2. Access Restricted Screen */
+.restricted-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  text-align: center;
+  padding: var(--space-8);
+  background-color: var(--bg-page);
+}
+
+.restricted-icon {
+  width: 64px;
+  height: 64px;
+  color: var(--color-critical);
+  margin-bottom: var(--space-4);
+}
+
+.restricted-title {
+  font-size: var(--font-xxl);
+  font-weight: var(--weight-bold);
+  color: var(--text-primary);
+  margin-bottom: var(--space-2);
+}
+
+.restricted-message {
+  font-size: var(--font-md);
+  color: var(--text-secondary);
+  max-width: 450px;
+  margin-bottom: var(--space-5);
+}
+
+/* 3. Explore Workspace (Split layout) */
+.explore-workspace {
+  display: flex;
+  flex: 1;
+  height: 100%;
+  overflow: hidden;
+  margin: calc(-1 * var(--space-5)); /* Negate page-container padding to fill space */
+}
+
+.explore-sidebar {
+  width: 300px;
+  min-width: 300px;
+  background-color: var(--bg-card);
+  border-right: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.explore-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--space-5);
+  background-color: var(--bg-page);
+}
+
+.explore-section-header {
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--bg-page);
+  border-bottom: 1px solid var(--border-color);
+  font-size: var(--font-xs);
+  font-weight: var(--weight-bold);
+  color: var(--text-secondary);
+  text-transform: uppercase;
+}
+
+.explore-section-body {
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.explore-toolbar {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+}
+
+/* 4. Dashboard Grid Layout */
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: var(--space-4);
+  width: 100%;
+}
+
+.dashboard-card-sm { grid-column: span 3; }
+.dashboard-card-md { grid-column: span 4; }
+.dashboard-card-lg { grid-column: span 6; }
+.dashboard-card-full { grid-column: span 12; }
+
+@media (max-width: 1024px) {
+  .dashboard-card-sm, .dashboard-card-md, .dashboard-card-lg {
+    grid-column: span 6;
+  }
+}
+
+@media (max-width: 768px) {
+  .explore-workspace {
+    flex-direction: column;
+  }
+  .explore-sidebar {
+    width: 100%;
+    height: auto;
+    max-height: 50%;
+  }
+  .dashboard-card-sm, .dashboard-card-md, .dashboard-card-lg {
+    grid-column: span 12;
+  }
+}
+</style>

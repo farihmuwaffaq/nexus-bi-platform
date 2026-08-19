@@ -1,0 +1,324 @@
+﻿<script>
+/**
+ * NEXUS - Business Intelligence & Decision Platform
+ * Client API Connector Wrapper
+ */
+
+(function() {
+  var mockDashboards = [
+    { dashboard_id: 'db_demo1', name: 'Monthly Sales Overview', description: 'National sales tracking across all channels', owner_email: 'admin@example.com', status: 'PUBLISHED', visibility: 'TEAM', department: 'Category Team', is_favorite: true, updated_at: new Date().toISOString() }
+  ];
+  var mockCards = [
+    { card_id: 'cd_demo1', dashboard_id: 'db_demo1', title: 'Sell-out by Category', chart_type: 'bar', width: 6, height: 4, position_x: 0, position_y: 0, query_payload: { modelId: 'commercial_performance', dimensions: ['comm_category'], metrics: ['sell_out_value'] }, global_filter_mapping: {} }
+  ];
+
+  var api = {
+    /**
+     * Executes a server-side Apps Script controller function.
+     * Automatically wraps the callback in a Promise and maps success/failure envelopes.
+     * 
+     * @param {string} functionName Target Apps Script function.
+     * @param {*} payload Arguments passed to the server function.
+     * @return {Promise<Object>} Promise resolving to standard response envelope.
+     */
+    call: function(functionName, payload) {
+      var self = this;
+      return new Promise(function(resolve, reject) {
+        // 1. Detect Local/Mock Development (Outside Apps Script container)
+        if (typeof google === 'undefined' || !google.script || !google.script.run) {
+          console.warn('Google Apps Script execution environment not detected. Running mock API route: ' + functionName);
+          setTimeout(function() {
+            var mockRes = self.getMockResponse(functionName, payload);
+            if (mockRes.ok) {
+              mockRes.isMock = true;
+              resolve(mockRes);
+            } else {
+              reject(mockRes.error);
+            }
+          }, 400); // Simulate network latency
+          return;
+        }
+        
+        // 2. Production Apps Script Call
+        google.script.run
+          .withSuccessHandler(function(response) {
+            if (response && response.ok) {
+              resolve(response);
+            } else {
+              var error = response ? response.error : { code: 'UNKNOWN_ERROR', message: 'An invalid server response was received.' };
+              reject(error);
+            }
+          })
+          .withFailureHandler(function(error) {
+            reject({
+              code: 'SERVER_UNREACHABLE',
+              message: 'Failed to communicate with the NEXUS server: ' + error.toString()
+            });
+          })[functionName](payload);
+      });
+    },
+
+    /**
+     * Fallback mock mockups for local index.html rendering and fast prototyping.
+     */
+    getMockResponse: function(functionName, payload) {
+      if (functionName === 'bootstrapApplication') {
+        return {
+          ok: true,
+          data: {
+            user: {
+              email: 'admin@example.com',
+              display_name: 'Farih Muwaffaq',
+              role_id: 'ADMIN',
+              department: 'Category Team',
+              status: 'ACTIVE',
+              scope: { brand: ['SKINTIFIC', 'TIMEPHORIA', 'FACERINNA'], region: ['US', 'asia-southeast2'] }
+            },
+            dataFreshness: 'Updated 12 mins ago'
+          }
+        };
+      }
+      if (functionName === 'fetchCatalog') {
+        return {
+          ok: true,
+          data: {
+            models: [
+              {
+                model_id: 'commercial_performance',
+                model_name: 'Commercial Performance Master',
+                description: 'Unified commercial transactions combining Sell-In, Sell-Out, Sell-Through, and Stock levels.',
+                business_domain: 'Commercial',
+                region: 'US',
+                source_dataset: 'reporting',
+                source_object: 'v_summary_dashboard_master',
+                owner: 'Commercial Analytics Lead',
+                freshness_sla: '24h',
+                metrics: [
+                  { metric_id: 'sell_out_value', label: 'Sell-Out Value', description: 'Total retail sales value generated from store checkout registers, represented in IDR.', format_type: 'CURRENCY', unit: 'IDR' },
+                  { metric_id: 'sell_in_value', label: 'Sell-In Value', description: 'Total sales value invoiced by the brand directly to distributors, represented in IDR.', format_type: 'CURRENCY', unit: 'IDR' }
+                ],
+                dimensions: [
+                  { dimension_id: 'comm_brand', label: 'Brand', description: 'Corporate brand identifier (e.g. SKINTIFIC).', type: 'STRING' },
+                  { dimension_id: 'comm_category', label: 'Product Category', description: 'Highest category level (e.g. Skin Care).', type: 'STRING' }
+                ]
+              },
+              {
+                model_id: 'inventory_health',
+                model_name: 'Inventory Health & WOI',
+                description: 'Active distributor stock analysis, average weekly sell-through rate, and standard Weeks of Inventory (WOI) thresholds.',
+                business_domain: 'Inventory',
+                region: 'US',
+                source_dataset: 'rsa',
+                source_object: 'stock_analysis',
+                owner: 'Supply Chain Operations Lead',
+                freshness_sla: '12h',
+                metrics: [
+                  { metric_id: 'current_stock', label: 'Current Stock Qty', description: 'Total physical units of stock on hand in distributor warehouse locations.', format_type: 'INTEGER', unit: 'Units' },
+                  { metric_id: 'current_woi', label: 'Current WOI', description: 'Active Weeks of Inventory indicator calculated by dividing total stock on hand by average weekly sales velocity (L3M).', format_type: 'NUMBER', unit: 'Weeks' }
+                ],
+                dimensions: [
+                  { dimension_id: 'inv_region', label: 'Warehouse Region', description: 'Physical region of the distributor (e.g. Jakarta, Sumatra).', type: 'STRING' },
+                  { dimension_id: 'inv_sku', label: 'SKU Identifier', description: 'Target SKU code.', type: 'STRING' }
+                ]
+              }
+            ]
+          }
+        };
+      }
+      if (functionName === 'executeQuery') {
+        var rows = [
+          { comm_brand: 'SKINTIFIC', comm_category: 'Moisturizer', comm_sku: 'SKU001', comm_channel: 'Offline', sell_out_value: 4500000000, sell_out_qty: 30000 },
+          { comm_brand: 'SKINTIFIC', comm_category: 'Sunscreen', comm_sku: 'SKU002', comm_channel: 'Online', sell_out_value: 3800000000, sell_out_qty: 25000 },
+          { comm_brand: 'TIMEPHORIA', comm_category: 'Cleanser', comm_sku: 'SKU003', comm_channel: 'Online', sell_out_value: 1200000000, sell_out_qty: 12000 },
+          { comm_brand: 'TIMEPHORIA', comm_category: 'Moisturizer', comm_sku: 'SKU004', comm_channel: 'Offline', sell_out_value: 1800000000, sell_out_qty: 15000 }
+        ];
+        return {
+          ok: true,
+          data: {
+            rows: rows,
+            sql: "SELECT brand_of AS comm_brand, category AS comm_category, SUM(sell_out_value) AS sell_out_value FROM `your-gcp-project-id.reporting.v_summary_dashboard_master` GROUP BY brand_of, category LIMIT 50000",
+            durationMs: 145
+          }
+        };
+      }
+      if (functionName === 'getDashboards') {
+        return { ok: true, data: { dashboards: mockDashboards.filter(function(d) { return d.status !== 'ARCHIVED'; }) } };
+      }
+      if (functionName === 'getDashboard') {
+        var dashboard = mockDashboards.find(function(d) { return d.dashboard_id === payload.dashboardId; });
+        return dashboard
+          ? { ok: true, data: { dashboard: dashboard, cards: mockCards.filter(function(c) { return c.dashboard_id === dashboard.dashboard_id; }) } }
+          : { ok: false, error: { code: 'NOT_FOUND', message: 'Dashboard not found.' } };
+      }
+      if (functionName === 'saveDashboard') {
+        var savedDashboard = Object.assign({}, payload.dashboard);
+        if (!savedDashboard.dashboard_id) savedDashboard.dashboard_id = 'db_' + Date.now();
+        savedDashboard.updated_at = new Date().toISOString();
+        var dashboardIndex = mockDashboards.findIndex(function(d) { return d.dashboard_id === savedDashboard.dashboard_id; });
+        if (dashboardIndex === -1) mockDashboards.push(savedDashboard);
+        else mockDashboards[dashboardIndex] = savedDashboard;
+        return { ok: true, data: { dashboard: savedDashboard } };
+      }
+      if (functionName === 'archiveDashboard') {
+        var archived = mockDashboards.find(function(d) { return d.dashboard_id === payload.dashboardId; });
+        if (archived) archived.status = 'ARCHIVED';
+        return { ok: true, data: { archived: true } };
+      }
+      if (functionName === 'saveDashboardCard') {
+        var savedCard = Object.assign({}, payload.card);
+        if (!savedCard.card_id) savedCard.card_id = 'cd_' + Date.now();
+        var cardIndex = mockCards.findIndex(function(c) { return c.card_id === savedCard.card_id; });
+        if (cardIndex === -1) mockCards.push(savedCard);
+        else mockCards[cardIndex] = savedCard;
+        return { ok: true, data: { card: savedCard } };
+      }
+      if (functionName === 'deleteDashboardCard') {
+        mockCards = mockCards.filter(function(c) { return c.card_id !== payload.cardId; });
+        return { ok: true, data: { deleted: true } };
+      }
+      if (functionName === 'refreshDashboardCard') {
+        return this.getMockResponse('executeQuery', payload);
+      }
+      if (functionName === 'exportDashboard') {
+        var exportDashboard = mockDashboards.find(function(d) { return d.dashboard_id === payload.dashboardId; });
+        return { ok: true, data: { dashboard: exportDashboard, cards: mockCards.filter(function(c) { return c.dashboard_id === payload.dashboardId; }) } };
+      }
+      if (functionName === 'getExtrapolationRules') {
+        return {
+          ok: true,
+          data: {
+            rules: [
+              { label: 'July Closing - Guardian Skintific', month: '2026-07-01', brand: 'SKINTIFIC', channel_type: 'MT', account: 'guardian', extrapolate_by: 'VALUE', closing_target: 12398863000, status: 'ACTIVE' },
+              { label: 'July Closing - Guardian Timephoria', month: '2026-07-01', brand: 'TIMEPHORIA', channel_type: 'MT', account: 'guardian', extrapolate_by: 'VALUE', closing_target: 12398863000, status: 'ACTIVE' },
+              { label: 'July Closing - Online Timephoria',  month: '2026-07-01', brand: 'TIMEPHORIA', channel_type: 'ONLINE', account: '', extrapolate_by: 'QTY', closing_target: 500733, status: 'ACTIVE' },
+              { label: 'July Closing - Online Skintific',   month: '2026-07-01', brand: 'SKINTIFIC', channel_type: 'ONLINE', account: '', extrapolate_by: 'QTY', closing_target: 500000, status: 'ACTIVE' }
+            ]
+          }
+        };
+      }
+      if (functionName === 'saveExtrapolationRules') {
+        return { ok: true, data: { saved: (payload && payload.rules) ? payload.rules.length : 0 } };
+      }
+      if (functionName === 'getCategoryIntelligence') {
+        return {
+          ok: true,
+          data: {
+            summary: { totalValue: 12400000000, totalQty: 93000, categoryCount: 4, topCategory: 'Moisturizer' },
+            categories: [
+              { segment: 'Moisturizer', sub_segment: 'Barrier Repair', nat_sales_value: 4500000000, nat_sales_qty: 30000, share_pct: 36.3 },
+              { segment: 'Sunscreen', sub_segment: 'UV Serum', nat_sales_value: 3800000000, nat_sales_qty: 25000, share_pct: 30.6 },
+              { segment: 'Cleanser', sub_segment: 'Amino Acid', nat_sales_value: 2300000000, nat_sales_qty: 20000, share_pct: 18.5 },
+              { segment: 'Serum', sub_segment: 'Brightening', nat_sales_value: 1800000000, nat_sales_qty: 15000, share_pct: 14.6 }
+            ]
+          }
+        };
+      }
+      if (functionName === 'getProductIntelligence') {
+        return {
+          ok: true,
+          data: {
+            totalSKUs: 4,
+            products: [
+              { brand: 'SKINTIFIC', sku_code: 'SKU-001', product_name: '5X Ceramide Moisturizer 50g', segment: 'Moisturizer', so_value: 2800000000, so_qty: 18000, rank: 1 },
+              { brand: 'SKINTIFIC', sku_code: 'SKU-002', product_name: 'All Day Light Sunscreen Mist', segment: 'Sunscreen', so_value: 2100000000, so_qty: 14000, rank: 2 },
+              { brand: 'TIMEPHORIA', sku_code: 'SKU-003', product_name: 'Glow Boosting Serum 30ml', segment: 'Serum', so_value: 1200000000, so_qty: 10000, rank: 3 },
+              { brand: 'FACERINNA', sku_code: 'SKU-004', product_name: 'Gentle Cleansing Foam 100ml', segment: 'Cleanser', so_value: 850000000, so_qty: 7500, rank: 4 }
+            ]
+          }
+        };
+      }
+      if (functionName === 'getInventoryHealth') {
+        return {
+          ok: true,
+          data: {
+            summary: { totalSKUs: 5, criticalCount: 1, warningCount: 1, optimalCount: 2, overstockCount: 1 },
+            items: [
+              { brand: 'SKINTIFIC', sku_code: 'SKU-001', product_name: '5X Ceramide Moisturizer 50g', stock_qty: 45000, weekly_sales_qty: 4500, woi: 10.0, status: 'OPTIMAL' },
+              { brand: 'SKINTIFIC', sku_code: 'SKU-002', product_name: 'All Day Light Sunscreen Mist', stock_qty: 8000, weekly_sales_qty: 3500, woi: 2.3, status: 'CRITICAL' },
+              { brand: 'TIMEPHORIA', sku_code: 'SKU-003', product_name: 'Glow Boosting Serum 30ml', stock_qty: 28000, weekly_sales_qty: 2500, woi: 11.2, status: 'OPTIMAL' },
+              { brand: 'FACERINNA', sku_code: 'SKU-004', product_name: 'Gentle Cleansing Foam 100ml', stock_qty: 35000, weekly_sales_qty: 1200, woi: 29.2, status: 'OVERSTOCK' },
+              { brand: 'SKINTIFIC', sku_code: 'SKU-005', product_name: 'Glycolic Acid Clarifying Toner', stock_qty: 12000, weekly_sales_qty: 3000, woi: 4.0, status: 'WARNING' }
+            ]
+          }
+        };
+      }
+      if (functionName === 'getUsers') {
+        return {
+          ok: true,
+          data: {
+            users: [
+              { email: 'admin@example.com', display_name: 'Farih Muwaffaq', role_id: 'ADMIN', department: 'Category Team', status: 'ACTIVE' },
+              { email: 'analyst@example.com', display_name: 'Category Analyst', role_id: 'ANALYST', department: 'Category Planning', status: 'ACTIVE' }
+            ]
+          }
+        };
+      }
+      if (functionName === 'saveUser') {
+        return { ok: true, data: { user: payload.user } };
+      }
+      if (functionName === 'getUserScopes') {
+        return {
+          ok: true,
+          data: {
+            scopes: [
+              { email: 'admin@example.com', scope_dimension: 'brand', scope_value: 'SKINTIFIC,TIMEPHORIA,FACERINNA' },
+              { email: 'admin@example.com', scope_dimension: 'region', scope_value: 'US,asia-southeast2' }
+            ]
+          }
+        };
+      }
+      if (functionName === 'saveUserScope') {
+        return { ok: true, data: { scope: payload.scope } };
+      }
+      if (functionName === 'getQueryAuditLogs') {
+        return {
+          ok: true,
+          data: {
+            logs: [
+              { timestamp: new Date(Date.now() - 300000).toISOString(), user_email: 'admin@example.com', action: 'QUERY', model_id: 'category_offline_performance', region: 'US', duration_ms: 142, rows_returned: 120, status: 'SUCCESS', extrapolated: true },
+              { timestamp: new Date(Date.now() - 900000).toISOString(), user_email: 'analyst@example.com', action: 'QUERY', model_id: 'category_sales_performance', region: 'US', duration_ms: 210, rows_returned: 450, status: 'SUCCESS', extrapolated: false }
+            ]
+          }
+        };
+      }
+      if (functionName === 'getDataQualityScorecard') {
+        return {
+          ok: true,
+          data: {
+            summary: { totalDatasets: 6, overallScore: '98.5%' },
+            datasets: [
+              { dataset_id: 'gt_mart', region: 'US', table_count: 29, layer: 'Gold (Curated)', freshness_sla: '24h', last_updated: '10 mins ago', status: 'HEALTHY' },
+              { dataset_id: 'reporting', region: 'US', table_count: 36, layer: 'Gold (Reporting)', freshness_sla: '24h', last_updated: '5 mins ago', status: 'HEALTHY' },
+              { dataset_id: 'category', region: 'US', table_count: 14, layer: 'Gold (Category)', freshness_sla: '24h', last_updated: '1 hour ago', status: 'HEALTHY' },
+              { dataset_id: 'mt_schema', region: 'US', table_count: 262, layer: 'Silver (MT Core)', freshness_sla: '12h', last_updated: '2 hours ago', status: 'HEALTHY' },
+              { dataset_id: 'gt_schema', region: 'US', table_count: 116, layer: 'Silver (GT Core)', freshness_sla: '12h', last_updated: '4 hours ago', status: 'WARNING' },
+              { dataset_id: 'rsa', region: 'asia-southeast2', table_count: 45, layer: 'Gold (RSA Mart)', freshness_sla: '24h', last_updated: '30 mins ago', status: 'HEALTHY' }
+            ]
+          }
+        };
+      }
+      if (functionName === 'fetchColumnDistribution') {
+        return {
+          ok: true,
+          data: {
+            model_id: payload.model_id,
+            column_name: payload.column_name,
+            total_sample_rows: 1000,
+            distribution: [
+              { label: 'Category A', count: 450 },
+              { label: 'Category B', count: 320 },
+              { label: 'Category C', count: 180 },
+              { label: '(Blank)', count: 50 }
+            ]
+          }
+        };
+      }
+      // Default fallback
+      return { ok: true, data: {} };
+    }
+  };
+
+  // Expose api connector globally
+  window.NEXUSApi = api;
+})();
+</script>

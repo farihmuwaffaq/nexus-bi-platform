@@ -1,0 +1,11 @@
+order_date,brand,channel,sku,product_name,qty,gross_revenue,discount,net_revenue
+2025-08-01,Brand A,Shopee,SKU-001,Hydra Serum 30ml,42,12600000,1260000,11340000
+2025-08-01,Brand A,TikTok Shop,SKU-002,Brightening Toner 100ml,17,3400000,340000,3060000
+2025-08-02,Brand B,Shopee,SKU-101,Daily Moisturizer 50g,25,6250000,625000,5625000
+2025-08-02,Brand A,Shopee,SKU-001,Hydra Serum 30ml,38,11400000,1140000,10260000
+2025-08-03,Brand B,Tokopedia,SKU-102,Gentle Cleanser 120ml,21,3150000,315000,2835000
+2025-08-03,Brand A,Lazada,SKU-003,Sunscreen SPF50 30g,30,5400000,540000,4860000
+2025-08-04,Brand B,Shopee,SKU-101,Daily Moisturizer 50g,19,4750000,475000,4275000
+2025-08-04,Brand A,TikTok Shop,SKU-002,Brightening Toner 100ml,22,4400000,440000,3960000
+2025-08-05,Brand A,Shopee,SKU-003,Sunscreen SPF50 30g,28,5040000,504000,4536000
+2025-08-05,Brand B,Tokopedia,SKU-102,Gentle Cleanser 120ml,16,2400000,240000,2160000

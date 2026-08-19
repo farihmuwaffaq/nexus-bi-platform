@@ -1,0 +1,226 @@
+<script>
+/**
+ * NEXUS - Business Intelligence & Decision Platform
+ * Client-Side Global State Store
+ */
+
+(function() {
+  var state = {
+    user: null,               // Holds { email, display_name, role_id, department, status, scope }
+    activeRoute: 'home',      // Current hash path
+    currentFilters: {},       // Active filters
+    models: [],               // Whitelisted models registry
+    metrics: [],              // Certified metrics registry
+    dataFreshness: null,      // Freshness timestamp
+    numberNotation: (function() {
+      try {
+        return localStorage.getItem('nexus_number_notation') || 'compact';
+      } catch (e) {
+        return 'compact';
+      }
+    })(),
+    
+    // Simple state change listener store
+    listeners: {},
+    
+    /**
+     * Retrieves a state parameter safely.
+     * 
+     * @param {string} key Target state parameter.
+     * @return {*} State value.
+     */
+    get: function(key) {
+      return this[key];
+    },
+
+    /**
+     * Registers a callback for when a specific state key updates.
+     * 
+     * @param {string} key Target state parameter.
+     * @param {Function} callback Callback with new state value.
+     */
+    onChange: function(key, callback) {
+      if (!this.listeners[key]) {
+        this.listeners[key] = [];
+      }
+      this.listeners[key].push(callback);
+    },
+    
+    /**
+     * Sets a state key and notifies all registered listeners.
+     * 
+     * @param {string} key Target state parameter.
+     * @param {*} value New state value.
+     */
+    set: function(key, value) {
+      this[key] = value;
+      if (this.listeners[key]) {
+        this.listeners[key].forEach(function(callback) {
+          try {
+            callback(value);
+          } catch (e) {
+            console.error('State change listener failed for key: ' + key, e);
+          }
+        });
+      }
+    }
+  };
+  
+  // Expose state globally
+  window.NEXUSState = state;
+
+  /**
+   * Unified Global Number & Currency Formatter with Notation Toggle & Hover Support
+   */
+  window.NEXUSFormatter = {
+    /**
+     * Formats monetary currency with Rp prefix and compact/full toggle notation
+     * @param {number|string} value
+     * @param {number} [decimals=2]
+     * @param {boolean} [asHtml=true] Whether to wrap in span title tooltip
+     */
+    formatCurrency: function(value, decimals, asHtml) {
+      if (value === null || value === undefined || value === '' || isNaN(value)) return 'Rp 0';
+      var num = Number(value);
+      var useHtml = asHtml !== false;
+      var fullStr = 'Rp ' + Math.round(num).toLocaleString('id-ID');
+      
+      var mode = (window.NEXUSState && window.NEXUSState.get('numberNotation')) || 'compact';
+      if (mode === 'full') {
+        return fullStr;
+      }
+      
+      var dec = decimals !== undefined ? decimals : 2;
+      var abs = Math.abs(num);
+      var prefix = num < 0 ? '-Rp ' : 'Rp ';
+      var compactVal = fullStr;
+
+      if (abs >= 1e12) compactVal = prefix + (abs / 1e12).toFixed(dec) + 'T';
+      else if (abs >= 1e9)  compactVal = prefix + (abs / 1e9).toFixed(dec) + 'B';
+      else if (abs >= 1e6)  compactVal = prefix + (abs / 1e6).toFixed(dec) + 'M';
+      else if (abs >= 1e3)  compactVal = prefix + (abs / 1e3).toFixed(dec) + 'K';
+      else compactVal = prefix + abs.toLocaleString('id-ID');
+
+      if (!useHtml) return compactVal;
+      return '<span title="' + fullStr + '" class="nexus-formatted-num" style="cursor:help;border-bottom:1px dotted rgba(148,163,184,0.4);">' + compactVal + '</span>';
+    },
+
+    /**
+     * Formats quantities/counts with compact/full toggle notation
+     * @param {number|string} value
+     * @param {number} [decimals=1]
+     * @param {boolean} [asHtml=true]
+     */
+    formatCompactNumber: function(value, decimals, asHtml) {
+      if (value === null || value === undefined || value === '' || isNaN(value)) return '0';
+      var num = Number(value);
+      var useHtml = asHtml !== false;
+      var fullStr = Math.round(num).toLocaleString('id-ID');
+      
+      var mode = (window.NEXUSState && window.NEXUSState.get('numberNotation')) || 'compact';
+      if (mode === 'full') {
+        return fullStr;
+      }
+      
+      var dec = decimals !== undefined ? decimals : 1;
+      var abs = Math.abs(num);
+      var prefix = num < 0 ? '-' : '';
+      var compactVal = fullStr;
+
+      if (abs >= 1e12) compactVal = prefix + (abs / 1e12).toFixed(dec) + 'T';
+      else if (abs >= 1e9)  compactVal = prefix + (abs / 1e9).toFixed(dec) + 'B';
+      else if (abs >= 1e6)  compactVal = prefix + (abs / 1e6).toFixed(dec) + 'M';
+      else if (abs >= 1e3)  compactVal = prefix + (abs / 1e3).toFixed(dec) + 'K';
+      else compactVal = prefix + abs.toLocaleString('id-ID');
+
+      if (!useHtml) return compactVal;
+      return '<span title="' + fullStr + '" class="nexus-formatted-num" style="cursor:help;border-bottom:1px dotted rgba(148,163,184,0.4);">' + compactVal + '</span>';
+    }
+  };
+
+  /**
+   * Unified Client-Side Excel (.xlsx) & CSV Data Exporter Engine
+   */
+  window.NEXUSExport = {
+    /**
+     * Exports array of objects to styled Excel (.xlsx) workbook
+     * @param {string} fileName Base filename without extension
+     * @param {Array<Object>} rows Table rows
+     * @param {Array<string>} [columns] Header columns
+     * @param {string} [sheetName="Data"] Sheet title
+     */
+    toExcel: function(fileName, rows, columns, sheetName) {
+      if (!rows || !rows.length) {
+        if (window.NEXUSToast) NEXUSToast.show('No data available to export.', 'warning');
+        return;
+      }
+
+      var sName = sheetName || 'Data';
+      var cols = columns || Object.keys(rows[0]);
+      
+      // Build clean JSON objects array for SheetJS
+      var exportData = rows.map(function(row) {
+        var cleanObj = {};
+        cols.forEach(function(col) {
+          var val = row[col];
+          cleanObj[col] = val === null || val === undefined ? '' : val;
+        });
+        return cleanObj;
+      });
+
+      if (typeof XLSX !== 'undefined') {
+        var wb = XLSX.utils.book_new();
+        var ws = XLSX.utils.json_to_sheet(exportData);
+        
+        // Auto-width columns calculation
+        var colWidths = cols.map(function(col) {
+          var maxLen = String(col).length;
+          rows.forEach(function(r) {
+            var len = String(r[col] || '').length;
+            if (len > maxLen) maxLen = len;
+          });
+          return { wch: Math.min(Math.max(maxLen + 3, 12), 40) };
+        });
+        ws['!cols'] = colWidths;
+
+        XLSX.utils.book_append_sheet(wb, ws, sName);
+        XLSX.writeFile(wb, (fileName || 'NEXUS_Export') + '.xlsx');
+        if (window.NEXUSToast) NEXUSToast.show('Excel file exported successfully.', 'success');
+      } else {
+        // Fallback to CSV if SheetJS isn't available
+        this.toCsv(fileName, rows, cols);
+      }
+    },
+
+    /**
+     * Exports array of objects to standard CSV file
+     */
+    toCsv: function(fileName, rows, columns) {
+      if (!rows || !rows.length) return;
+      var cols = columns || Object.keys(rows[0]);
+      var csvContent = '';
+
+      var headerRow = cols.map(function(c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(',');
+      csvContent += headerRow + '\r\n';
+
+      rows.forEach(function(r) {
+        var rowStr = cols.map(function(c) {
+          var val = r[c] === null || r[c] === undefined ? '' : r[c];
+          return '"' + String(val).replace(/"/g, '""') + '"';
+        }).join(',');
+        csvContent += rowStr + '\r\n';
+      });
+
+      var blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      var link = document.createElement('a');
+      var url = URL.createObjectURL(blob);
+      link.setAttribute('href', url);
+      link.setAttribute('download', (fileName || 'NEXUS_Export') + '.csv');
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      if (window.NEXUSToast) NEXUSToast.show('CSV file exported successfully.', 'success');
+    }
+  };
+})();
+</script>

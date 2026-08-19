@@ -1,0 +1,4 @@
+email,full_name,role,department,status,created_at
+admin@example.com,Admin User,ADMIN,Data,ACTIVE,2025-01-05
+analyst@example.com,Data Analyst,ANALYST,Commercial,ACTIVE,2025-01-06
+viewer@example.com,Business Viewer,VIEWER,Marketing,ACTIVE,2025-01-08

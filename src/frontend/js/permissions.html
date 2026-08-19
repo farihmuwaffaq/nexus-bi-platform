@@ -1,0 +1,99 @@
+<script>
+/**
+ * NEXUS - Business Intelligence & Decision Platform
+ * Client-Side Permission Checks
+ */
+
+(function() {
+  var permissions = {
+    // Role to Permission Whitelists mapping
+    rolePermissions: {
+      'VIEWER': [
+        'dashboard.view',
+        'analysis.view',
+        'metric.view',
+        'model.view',
+        'dataquality.view'
+      ],
+      'MANAGER': [
+        'dashboard.view',
+        'dashboard.create',
+        'dashboard.publish',
+        'analysis.view',
+        'analysis.create',
+        'analysis.share',
+        'explore.use',
+        'metric.view',
+        'model.view',
+        'dataquality.view'
+      ],
+      'ANALYST': [
+        'dashboard.view',
+        'dashboard.create',
+        'dashboard.publish',
+        'analysis.view',
+        'analysis.create',
+        'analysis.share',
+        'explore.use',
+        'sql.use',
+        'export.summary',
+        'export.detail',
+        'metric.view',
+        'model.view',
+        'dataquality.view'
+      ],
+      'ADMIN': [
+        'dashboard.view',
+        'dashboard.create',
+        'dashboard.publish',
+        'analysis.view',
+        'analysis.create',
+        'analysis.share',
+        'explore.use',
+        'sql.use',
+        'export.summary',
+        'export.detail',
+        'metric.view',
+        'metric.manage',
+        'model.view',
+        'model.manage',
+        'user.manage',
+        'role.manage',
+        'querylog.view',
+        'auditlog.view',
+        'dataquality.view',
+        'settings.manage'
+      ]
+    },
+
+    /**
+     * Checks if the active user role permits an action.
+     * 
+     * @param {string} permission String mapping to action (e.g. 'user.manage').
+     * @return {boolean} True if allowed.
+     */
+    can: function(permission) {
+      var user = NEXUSState.user;
+      if (!user || !user.role_id) return false;
+      
+      var allowed = this.rolePermissions[user.role_id] || [];
+      return allowed.indexOf(permission) !== -1;
+    },
+
+    /**
+     * Checks if the user role matches any target roles.
+     * 
+     * @param {Array<string>} targetRoles Roles whitelist (e.g. ['ADMIN', 'ANALYST']).
+     * @return {boolean} True if matches.
+     */
+    is: function(targetRoles) {
+      var user = NEXUSState.user;
+      if (!user || !user.role_id) return false;
+      return targetRoles.indexOf(user.role_id) !== -1;
+    }
+  };
+
+  // Expose permissions globally
+  window.NEXUSPermissions = permissions;
+})();
+</script>

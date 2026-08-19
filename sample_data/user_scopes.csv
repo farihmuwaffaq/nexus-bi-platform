@@ -1,0 +1,4 @@
+email,scope_type,scope_value
+analyst@example.com,BRAND,Brand A
+analyst@example.com,CHANNEL,Shopee
+viewer@example.com,BRAND,Brand B

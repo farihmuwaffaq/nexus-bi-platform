@@ -1,0 +1,121 @@
+<script>
+/**
+ * NEXUS - Business Intelligence & Decision Platform
+ * Client-Side Router
+ */
+
+(function() {
+  var router = {
+    // Route paths to controller renders mapping
+    routes: {
+      'home': 'renderHome',
+      'explore': 'renderExplore',
+      'dashboards': 'renderDashboards',
+      'catalog': 'renderCatalog',
+      'intelligence': 'renderIntelligence',
+      'extrapolation': 'renderExtrapolation',
+      'admin': 'renderAdmin'
+    },
+    
+    // Route domain permission restrictions
+    routePermissions: {
+      'admin': 'user.manage',
+      'extrapolation': 'explore.use',
+      'intelligence': 'explore.use'
+    },
+
+    /**
+     * Initializes the client route listener.
+     * Evaluates current URL hash index on boot.
+     */
+    init: function() {
+      var self = this;
+      
+      // Listen for window hash routing changes
+      window.addEventListener('hashchange', function() {
+        self.handleRoute(window.location.hash);
+      });
+      
+      // Resolve initial route (default to home)
+      var initialHash = window.location.hash || '#home';
+      self.handleRoute(initialHash);
+    },
+
+    /**
+     * Standardizes hash path and renders active view into page-container.
+     * Enforces route-level permission checks.
+     * 
+     * @param {string} hash Path hash (e.g. '#explore').
+     */
+    handleRoute: function(hash) {
+      var path = hash.replace(/^#/, '');
+      if (!path) path = 'home';
+      
+      // 1. Check Route Whitelist
+      if (!this.routes[path]) {
+        path = 'home';
+        window.location.hash = '#home';
+      }
+      
+      // 2. Enforce Route Permissions
+      var requiredPermission = this.routePermissions[path];
+      if (requiredPermission && !NEXUSPermissions.can(requiredPermission)) {
+        console.warn('Unauthorized access blocked for path: ' + path);
+        path = 'home';
+        window.location.hash = '#home';
+      }
+      
+      // 3. Update active state
+      NEXUSState.set('activeRoute', path);
+      
+      // 4. Update UI title & navigation highlights
+      this.updateNavbarHighlight(path);
+      
+      // 5. Render Page View
+      this.renderPageView(path);
+    },
+
+    updateNavbarHighlight: function(path) {
+      // Highlight active nav item in sidebar
+      var links = document.querySelectorAll('.sidebar-link');
+      links.forEach(function(link) {
+        link.classList.remove('active');
+        if (link.getAttribute('href') === '#' + path) {
+          link.classList.add('active');
+        }
+      });
+      
+      // Update page header title
+      var titleMap = {
+        'home': 'Home Overview',
+        'explore': 'Data Exploration',
+        'dashboards': 'Dashboards Library',
+        'catalog': 'Data & Metric Catalog',
+        'intelligence': 'Domain Intelligence',
+        'extrapolation': 'Extrapolation Manager',
+        'admin': 'NEXUS Administration'
+      };
+      document.getElementById('page-title-label').innerText = titleMap[path] || 'NEXUS';
+    },
+
+    renderPageView: function(path) {
+      var container = document.getElementById('page-container');
+      var renderFunctionName = this.routes[path];
+      
+      if (renderFunctionName && typeof window[renderFunctionName] === 'function') {
+        window[renderFunctionName](container);
+      } else {
+        container.innerHTML = `
+          <div class="card p-5">
+            <h3 class="mb-2">View Render Pending</h3>
+            <p class="text-secondary">The view controller "${renderFunctionName}" has not been registered yet.</p>
+          </div>
+        `;
+      }
+    }
+  };
+
+  // Expose router globally
+  window.NEXUSRouter = router;
+})();
+</script>

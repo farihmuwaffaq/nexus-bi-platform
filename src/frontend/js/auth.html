@@ -1,0 +1,139 @@
+﻿<script>
+/** NEXUS authentication experience. Google Apps Script session is identity source. */
+(function() {
+  var auth = {
+    init: function() {
+      var self = this;
+      self.showLogin();
+      var saved = localStorage.getItem('NEXUS_SESSION');
+      if (saved) {
+        try {
+          var parsed = JSON.parse(saved);
+          if (parsed && parsed.user) {
+            NEXUSState.set('user', parsed.user);
+            self.showApplication();
+            if (window.NEXUSRouter) window.NEXUSRouter.init();
+            return;
+          }
+        } catch (e) {}
+      }
+      self.autoAuthenticate();
+    },
+
+    logout: function() {
+      localStorage.removeItem('NEXUS_SESSION');
+      NEXUSState.set('user', null);
+      this.showLogin();
+      if (window.NEXUSToast) window.NEXUSToast.show('Signed out successfully', 'info');
+    },
+
+    showLogin: function() {
+      this.prepareAuthShell();
+      document.getElementById('page-container').innerHTML = this.authLayout(
+        '<div class="auth-eyebrow"><i data-lucide="shield-check"></i> Internal access only</div>' +
+        '<h1>Welcome to NEXUS</h1>' +
+        '<p class="auth-lead">Use your authorized Google account to continue to the business intelligence workspace.</p>' +
+        '<button id="continue-google-btn" class="google-login-btn" type="button">' +
+          '<span class="google-mark" aria-hidden="true">G</span><span>Continue with Google</span><i data-lucide="arrow-right"></i>' +
+        '</button>' +
+        '<p class="auth-privacy"><i data-lucide="lock-keyhole"></i> Your identity is verified securely by Google. NEXUS never handles your password.</p>'
+      );
+      document.getElementById('continue-google-btn').addEventListener('click', this.authenticate.bind(this));
+      this.refreshIcons();
+    },
+
+    authenticate: function() {
+      var self = this;
+      self.showLoading();
+      NEXUSApi.call('bootstrapApplication', { triggerSignIn: true })
+        .then(function(response) {
+          localStorage.setItem('NEXUS_SESSION', JSON.stringify({ user: response.data.user }));
+          NEXUSState.set('user', response.data.user);
+          NEXUSState.set('dataFreshness', response.data.dataFreshness);
+          self.showApplication();
+          if (window.NEXUSRouter) window.NEXUSRouter.init();
+        })
+        .catch(function(error) {
+          self.showAuthError(error || {});
+        });
+    },
+
+    autoAuthenticate: function() {
+      var self = this;
+      NEXUSApi.call('bootstrapApplication', { triggerSignIn: false })
+        .then(function(response) {
+          if (response && response.data && response.data.user) {
+            localStorage.setItem('NEXUS_SESSION', JSON.stringify({ user: response.data.user }));
+            NEXUSState.set('user', response.data.user);
+            NEXUSState.set('dataFreshness', response.data.dataFreshness);
+            self.showApplication();
+            if (window.NEXUSRouter) window.NEXUSRouter.init();
+          } else {
+            self.showLogin();
+          }
+        })
+        .catch(function() {
+          self.showLogin();
+        });
+    },
+
+    showLoading: function() {
+      this.prepareAuthShell();
+      document.getElementById('page-container').innerHTML = this.authLayout(
+        '<div class="auth-progress" aria-hidden="true"><span></span><span></span><span></span></div>' +
+        '<div class="auth-eyebrow"><i data-lucide="fingerprint"></i> Verifying identity</div>' +
+        '<h1>Connecting securely</h1>' +
+        '<p class="auth-lead">Please wait while Google confirms your account and NEXUS checks your access profile.</p>'
+      );
+      this.refreshIcons();
+    },
+
+    showAuthError: function(error) {
+      var states = {
+        USER_NOT_REGISTERED: { icon: 'user-x', eyebrow: 'Access restricted', title: 'Account not registered', message: 'Your Google account is valid, but is not registered for NEXUS access. Contact your administrator to request access.' },
+        USER_SUSPENDED: { icon: 'circle-pause', eyebrow: 'Account suspended', title: 'Access temporarily unavailable', message: 'This NEXUS profile is inactive or suspended. Contact your administrator if you believe this is an error.' },
+        SCOPE_DENIED: { icon: 'scan-line', eyebrow: 'Scope required', title: 'No data access assigned', message: 'Your profile exists, but no business data scope has been assigned yet. Ask your administrator to configure access.' },
+        AUTH_IDENTITY_UNAVAILABLE: { icon: 'badge-alert', eyebrow: 'Authentication required', title: 'Google identity unavailable', message: 'NEXUS could not verify your Google account. Open the app with an authorized account and allow requested Google permissions.' }
+      };
+      var state = states[error.code] || { icon: 'triangle-alert', eyebrow: 'Authentication failure', title: 'Unable to sign in', message: 'NEXUS could not complete authentication. Please try again.' };
+      this.prepareAuthShell();
+      document.getElementById('page-container').innerHTML = this.authLayout(
+        '<div class="auth-state-icon"><i data-lucide="' + state.icon + '"></i></div>' +
+        '<div class="auth-eyebrow">' + state.eyebrow + '</div><h1>' + state.title + '</h1><p class="auth-lead">' + state.message + '</p>' +
+        '<button id="auth-retry-btn" class="google-login-btn" type="button"><span>Try again</span><i data-lucide="rotate-cw"></i></button>' +
+        '<button id="auth-back-btn" class="auth-text-btn" type="button">Back to sign in</button>'
+      );
+      document.getElementById('auth-retry-btn').addEventListener('click', this.authenticate.bind(this));
+      document.getElementById('auth-back-btn').addEventListener('click', this.showLogin.bind(this));
+      this.refreshIcons();
+    },
+
+    authLayout: function(content) {
+      return '<div class="auth-screen"><section class="auth-brand-panel">' +
+        '<div class="auth-brand-top"><div class="auth-brand-mark">N</div><div><strong>NEXUS</strong><span>Decision intelligence, connected.</span></div></div>' +
+        '<div class="auth-brand-story"><span class="auth-kicker">Business Intelligence &amp; Decision Platform</span><h2>One trusted view.<br>Better decisions.</h2><p>Turn governed business data into clear, actionable insight across every team.</p></div>' +
+        '<div class="auth-trust-row"><span><i data-lucide="shield-check"></i> Governed access</span><span><i data-lucide="database"></i> Trusted data</span><span><i data-lucide="key-round"></i> Google secured</span></div>' +
+        '</section><section class="auth-form-panel"><div class="auth-card">' + content + '</div>' +
+        '<div class="auth-footer">NEXUS is a private internal system. Need help? <a href="mailto:it-support@example.com">Contact support</a>.</div></section></div>';
+    },
+
+    prepareAuthShell: function() {
+      document.getElementById('sidebar').classList.add('d-none');
+      document.getElementById('topbar').classList.add('d-none');
+      document.getElementById('app-container').classList.add('auth-mode');
+    },
+
+    showApplication: function() {
+      document.getElementById('app-container').classList.remove('auth-mode');
+      document.getElementById('sidebar').classList.remove('d-none');
+      document.getElementById('topbar').classList.remove('d-none');
+    },
+
+    refreshIcons: function() {
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+  };
+
+  window.NEXUSAuth = auth;
+})();
+</script>

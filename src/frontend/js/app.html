@@ -1,0 +1,380 @@
+<script>
+  /**
+   * NEXUS - Business Intelligence & Decision Platform
+   * Client Application Shell Bootstrapper
+   */
+
+  // Run initialization immediately on script evaluation
+  (function () {
+    // 1. Initialize UI listeners (e.g. sidebar toggle, notation toggle)
+    initSidebarListener();
+    initNotationToggleListener();
+
+    // 2. Initialize Toast & Modal Services
+    initToastService();
+    initModalService();
+
+    // 3. Initialize Authentication (This starts the routing chain)
+    NEXUSAuth.init();
+
+    // 4. Update nav items when user role details load
+    var currentUser = NEXUSState.user || (typeof NEXUSState.get === 'function' ? NEXUSState.get('user') : null);
+    if (currentUser) {
+      renderSidebarNavigation(currentUser);
+      renderSidebarUserBadge(currentUser);
+      renderFreshnessIndicator();
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    NEXUSState.onChange('user', function (user) {
+      if (user) {
+        renderSidebarNavigation(user);
+        renderSidebarUserBadge(user);
+        renderFreshnessIndicator();
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+      }
+    });
+  })();
+
+  /**
+   * Attaches sidebar toggle behavior.
+   */
+  function initSidebarListener() {
+    var toggleBtn = document.getElementById('sidebar-toggle-btn');
+    var sidebar = document.getElementById('sidebar');
+
+    if (toggleBtn && sidebar) {
+      toggleBtn.addEventListener('click', function () {
+        sidebar.classList.toggle('collapsed');
+      });
+    }
+  }
+
+  /**
+   * Attaches notation toggle behavior (Compact K/M/B/T vs Full Precision Number).
+   */
+  function initNotationToggleListener() {
+    var btn = document.getElementById('notation-toggle-btn');
+    var label = document.getElementById('notation-toggle-label');
+    if (!btn || !label) return;
+
+    var currentMode = (window.NEXUSState && window.NEXUSState.get('numberNotation')) || 'compact';
+    updateLabel(currentMode);
+
+    btn.addEventListener('click', function() {
+      var activeMode = (window.NEXUSState && window.NEXUSState.get('numberNotation')) || 'compact';
+      var newMode = activeMode === 'compact' ? 'full' : 'compact';
+      
+      try {
+        localStorage.setItem('nexus_number_notation', newMode);
+      } catch (e) {}
+
+      if (window.NEXUSState) {
+        window.NEXUSState.set('numberNotation', newMode);
+      }
+
+      updateLabel(newMode);
+
+      if (window.NEXUSToast) {
+        NEXUSToast.show('Format notasi angka diubah ke: ' + (newMode === 'compact' ? 'Compact (K/M/B/T)' : 'Angka Penuh'), 'info');
+      }
+
+      // Trigger re-render of current SPA route
+      if (window.NEXUSRouter && typeof window.NEXUSRouter.renderCurrentRoute === 'function') {
+        window.NEXUSRouter.renderCurrentRoute();
+      }
+    });
+
+    function updateLabel(mode) {
+      if (label) {
+        label.textContent = mode === 'compact' ? 'Compact (K/M/B/T)' : 'Angka Penuh';
+      }
+    }
+  }
+
+  /**
+   * Builds user-scoped navbar navigation menu options dynamically.
+   */
+  function renderSidebarNavigation(user) {
+    var nav = document.getElementById('sidebar-nav-container');
+    if (!nav) return;
+    var linksHtml = `
+    <div class="sidebar-section-title">Overview</div>
+    <a href="#home" class="sidebar-link active">
+      <i data-lucide="home"></i>
+      <span>Home</span>
+    </a>
+    <a href="#dashboards" class="sidebar-link">
+      <i data-lucide="layout-dashboard"></i>
+      <span>Executive Dashboard</span>
+    </a>
+    
+    <div class="sidebar-section-title">Analyze</div>
+    <a href="#explore" class="sidebar-link">
+      <i data-lucide="compass"></i>
+      <span>Explore</span>
+    </a>
+
+    <div class="sidebar-section-title">Intelligence</div>
+    <a href="#intelligence" class="sidebar-link">
+      <i data-lucide="brain-circuit"></i>
+      <span>Domain Intelligence</span>
+    </a>
+
+    <div class="sidebar-section-title">Library</div>
+    <a href="#dashboards" class="sidebar-link">
+      <i data-lucide="folder"></i>
+      <span>Dashboards & Workspace</span>
+    </a>
+  `;
+
+    // Conditionally add governed catalog view
+    if (NEXUSPermissions.can('model.view')) {
+      linksHtml += '<div class="sidebar-section-title">Data</div>' +
+        '<a href="#catalog" class="sidebar-link">' +
+        '<i data-lucide="database"></i>' +
+        '<span>Data Catalog</span>' +
+        '</a>';
+    }
+
+    // Conditionally add Extrapolation Manager
+    if (NEXUSPermissions.can('explore.use')) {
+      linksHtml += '<a href="#extrapolation" class="sidebar-link">' +
+        '<i data-lucide="trending-up"></i>' +
+        '<span>Extrapolation Manager</span>' +
+        '</a>';
+    }
+
+    // Conditionally add Admin panel
+    if (NEXUSPermissions.can('user.manage')) {
+      linksHtml += `
+      <div class="sidebar-section-title">Admin</div>
+      <a href="#admin" class="sidebar-link">
+        <i data-lucide="settings"></i>
+        <span>Administration Center</span>
+      </a>
+    `;
+    }
+
+    nav.innerHTML = linksHtml;
+  }
+
+  /**
+   * Renders user avatar and status role details.
+   */
+  function renderSidebarUserBadge(user) {
+    var badge = document.getElementById('sidebar-user-badge');
+    if (!badge) return;
+    var initials = user.display_name ? user.display_name.split(' ').map(function (n) { return n[0]; }).join('').substring(0, 2).toUpperCase() : 'U';
+
+    badge.innerHTML = `
+      <div style="display:flex; align-items:center; justify-content:space-between; width:100%; gap:8px;">
+        <div style="display:flex; align-items:center; gap:10px; overflow:hidden;">
+          <div class="sidebar-user-avatar">${initials}</div>
+          <div class="sidebar-user-info">
+            <span class="sidebar-user-name">${user.display_name}</span>
+            <span class="sidebar-user-role">${user.role_id}</span>
+          </div>
+        </div>
+        <button id="nexus-logout-btn" title="Sign Out" style="background:transparent; border:none; color:var(--text-secondary); cursor:pointer; padding:6px; border-radius:6px; display:flex; align-items:center; justify-content:center;">
+          <i data-lucide="log-out" style="width:16px; height:16px;"></i>
+        </button>
+      </div>
+    `;
+
+    var logoutBtn = document.getElementById('nexus-logout-btn');
+    if (logoutBtn) {
+      logoutBtn.addEventListener('click', function() {
+        NEXUSModal.confirm({
+          title: 'Sign Out of NEXUS?',
+          message: 'Are you sure you want to end your active workspace session?',
+          icon: 'log-out',
+          confirmText: 'Sign Out',
+          danger: true,
+          onConfirm: function() {
+            NEXUSAuth.logout();
+          }
+        });
+      });
+    }
+    
+    var topbarLogout = document.getElementById('topbar-logout-btn');
+    if (topbarLogout) {
+      topbarLogout.addEventListener('click', function() {
+        NEXUSModal.confirm({
+          title: 'Sign Out of NEXUS?',
+          message: 'Are you sure you want to end your active workspace session?',
+          icon: 'log-out',
+          confirmText: 'Sign Out',
+          danger: true,
+          onConfirm: function() {
+            NEXUSAuth.logout();
+          }
+        });
+      });
+    }
+
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  }
+
+  /**
+   * Sets freshness label at the top.
+   */
+  function renderFreshnessIndicator() {
+    var text = NEXUSState.dataFreshness || 'Up to date';
+    var container = document.getElementById('topbar-freshness');
+    if (container) {
+      container.querySelector('span').innerText = text;
+    }
+  }
+
+  /**
+   * Toast Alerts Notifications Service
+   */
+  function initToastService() {
+    window.NEXUSToast = {
+      show: function (message, type) {
+        var container = document.getElementById('toast-container');
+        if (!container) return;
+
+        var toast = document.createElement('div');
+        toast.className = 'toast toast-' + (type || 'success');
+        toast.innerText = message;
+
+        container.appendChild(toast);
+
+        // Trigger animation
+        setTimeout(function () {
+          toast.classList.add('show');
+        }, 50);
+
+        // Auto remove after 3s
+        setTimeout(function () {
+          toast.classList.remove('show');
+          setTimeout(function () {
+            toast.remove();
+          }, 300);
+        }, 3000);
+      }
+    };
+  }
+
+  /**
+   * Custom NEXUS Modal Dialog Service
+   */
+  function initModalService() {
+    window.NEXUSModal = {
+      confirm: function(opts) {
+        var overlay = document.getElementById('nexus-modal-overlay');
+        var card = document.getElementById('nexus-modal-card');
+        if (!overlay || !card) return;
+
+        var title = opts.title || 'Confirm Action';
+        var message = opts.message || 'Are you sure you want to proceed?';
+        var icon = opts.icon || (opts.danger ? 'alert-triangle' : 'help-circle');
+        var confirmText = opts.confirmText || (opts.danger ? 'Delete' : 'Confirm');
+        var cancelText = opts.cancelText || 'Cancel';
+        var iconClass = opts.danger ? 'danger' : 'info';
+        var confirmBtnClass = opts.danger ? 'btn-critical' : 'btn-primary';
+
+        card.innerHTML =
+          '<div class="nexus-modal-icon ' + iconClass + '">' +
+            '<i data-lucide="' + icon + '" style="width:28px;height:28px;"></i>' +
+          '</div>' +
+          '<div class="nexus-modal-title">' + title + '</div>' +
+          '<div class="nexus-modal-message">' + message + '</div>' +
+          '<div class="nexus-modal-actions">' +
+            '<button class="btn btn-secondary" id="nmodal-cancel-btn">' + cancelText + '</button>' +
+            '<button class="btn ' + confirmBtnClass + '" id="nmodal-confirm-btn">' + confirmText + '</button>' +
+          '</div>';
+
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+
+        overlay.classList.add('active');
+
+        var close = function() { overlay.classList.remove('active'); };
+        var cancelBtn = document.getElementById('nmodal-cancel-btn');
+        var confirmBtn = document.getElementById('nmodal-confirm-btn');
+
+        if (cancelBtn) {
+          cancelBtn.onclick = function() {
+            close();
+            if (opts.onCancel) opts.onCancel();
+          };
+        }
+
+        if (confirmBtn) {
+          confirmBtn.onclick = function() {
+            close();
+            if (opts.onConfirm) opts.onConfirm();
+          };
+        }
+      },
+
+      alert: function(opts) {
+        var overlay = document.getElementById('nexus-modal-overlay');
+        var card = document.getElementById('nexus-modal-card');
+        if (!overlay || !card) return;
+
+        var title = opts.title || 'Information';
+        var message = opts.message || '';
+        var icon = opts.icon || 'info';
+        var buttonText = opts.buttonText || 'OK';
+
+        card.innerHTML =
+          '<div class="nexus-modal-icon info">' +
+            '<i data-lucide="' + icon + '" style="width:28px;height:28px;"></i>' +
+          '</div>' +
+          '<div class="nexus-modal-title">' + title + '</div>' +
+          '<div class="nexus-modal-message">' + message + '</div>' +
+          '<div class="nexus-modal-actions">' +
+            '<button class="btn btn-primary" id="nmodal-ok-btn">' + buttonText + '</button>' +
+          '</div>';
+
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+        overlay.classList.add('active');
+
+        var okBtn = document.getElementById('nmodal-ok-btn');
+        if (okBtn) {
+          okBtn.onclick = function() {
+            overlay.classList.remove('active');
+            if (opts.onOk) opts.onOk();
+          };
+        }
+      }
+    };
+  }
+
+  /**
+ * Renders the Domain Intelligence page view.
+ */
+function renderIntelligence(container) {
+  container.innerHTML = '<div id="intel-page-root" style="padding: var(--space-4);"></div>';
+  if (typeof window.initIntelligencePage === 'function') {
+    window.initIntelligencePage();
+  }
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+
+/**
+ * Renders the Extrapolation Manager page view.
+ */
+function renderExtrapolation(container) {
+  container.innerHTML = '<div id="extrap-page-root" style="padding: var(--space-4);"></div>';
+  if (typeof window.initExtrapolationPage === 'function') {
+    window.initExtrapolationPage();
+  }
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+
+/**
+ * Renders the Administration Center page view.
+ */
+function renderAdmin(container) {
+  container.innerHTML = '<div id="admin-page-root" style="padding: var(--space-4);"></div>';
+  if (typeof window.initAdminPage === 'function') {
+    window.initAdminPage();
+  }
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+</script>

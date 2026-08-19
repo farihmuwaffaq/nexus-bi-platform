@@ -1,0 +1,263 @@
+<style>
+/* ─── Intelligence Modules Styles ─── */
+.intel-nav {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: var(--space-2);
+}
+.intel-nav-item {
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  font-size: var(--font-xs);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.15s;
+}
+.intel-nav-item:hover { color: var(--color-text-primary); background: rgba(255,255,255,0.04); }
+.intel-nav-item.active { color: var(--color-primary); background: rgba(99,102,241,0.12); font-weight: 600; }
+
+.woi-badge { padding: 4px 10px; border-radius: 12px; font-weight: 600; font-size: 11px; }
+.woi-critical { background: rgba(239,68,68,0.15); color: #F87171; }
+.woi-warning  { background: rgba(251,191,36,0.15); color: #FCD34D; }
+.woi-optimal  { background: rgba(34,197,94,0.15);  color: #4ADE80; }
+.woi-overstock{ background: rgba(56,189,248,0.15); color: #38BDF8; }
+</style>
+
+<script>
+(function() {
+  if (window.IntelligencePage) return;
+  window.IntelligencePage = true;
+
+  var state = {
+    activeTab: 'category', // 'category' | 'product' | 'inventory'
+    brandFilter: '',
+    data: null,
+    loading: false
+  };
+
+  window.initIntelligencePage = function() {
+    render();
+    loadTabContent();
+  };
+
+  function render() {
+    var root = document.getElementById('intel-page-root');
+    if (!root) return;
+
+    root.innerHTML =
+      '<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">' +
+        '<div>' +
+          '<h2 class="text-primary" style="font-size:var(--font-xl);">Domain Intelligence</h2>' +
+          '<p class="text-secondary text-xs mt-1">Deep-dive BI analytics for Category performance, Product ranking, and Inventory WOI Health.</p>' +
+        '</div>' +
+        '<div class="d-flex gap-2 align-items-center">' +
+          '<span class="text-xs text-secondary">Brand Filter:</span>' +
+          '<select id="intel-brand-filter" style="background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);padding:6px 12px;font-size:var(--font-xs);">' +
+            '<option value="">All Brands</option>' +
+            '<option value="SKINTIFIC"' + (state.brandFilter === 'SKINTIFIC' ? ' selected' : '') + '>SKINTIFIC</option>' +
+            '<option value="TIMEPHORIA"' + (state.brandFilter === 'TIMEPHORIA' ? ' selected' : '') + '>TIMEPHORIA</option>' +
+            '<option value="FACERINNA"' + (state.brandFilter === 'FACERINNA' ? ' selected' : '') + '>FACERINNA</option>' +
+          '</select>' +
+        '</div>' +
+      '</div>' +
+
+      // Tab Navigation
+      '<div class="intel-nav">' +
+        '<button class="intel-nav-item ' + (state.activeTab === 'category' ? 'active' : '') + '" data-tab="category">' +
+          '<i data-lucide="layout-grid" style="width:14px;height:14px;"></i> Category Intelligence' +
+        '</button>' +
+        '<button class="intel-nav-item ' + (state.activeTab === 'product' ? 'active' : '') + '" data-tab="product">' +
+          '<i data-lucide="package" style="width:14px;height:14px;"></i> Product Deep-Dive' +
+        '</button>' +
+        '<button class="intel-nav-item ' + (state.activeTab === 'inventory' ? 'active' : '') + '" data-tab="inventory">' +
+          '<i data-lucide="boxes" style="width:14px;height:14px;"></i> Inventory WOI Health' +
+        '</button>' +
+      '</div>' +
+
+      '<div id="intel-content-area">' +
+        '<div class="text-center p-5 text-secondary"><i data-lucide="loader-2" class="spin" style="width:28px;height:28px;"></i><p class="mt-2 text-xs">Loading domain intelligence...</p></div>' +
+      '</div>';
+
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+
+    // Listeners
+    document.getElementById('intel-brand-filter').addEventListener('change', function(e) {
+      state.brandFilter = e.target.value;
+      loadTabContent();
+    });
+
+    document.querySelectorAll('.intel-nav-item[data-tab]').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        state.activeTab = btn.dataset.tab;
+        render();
+        loadTabContent();
+      });
+    });
+  }
+
+  function loadTabContent() {
+    var contentEl = document.getElementById('intel-content-area');
+    if (!contentEl) return;
+
+    contentEl.innerHTML = '<div class="text-center p-5 text-secondary"><i data-lucide="loader-2" class="spin" style="width:28px;height:28px;"></i><p class="mt-2 text-xs">Loading analytics...</p></div>';
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+
+    var endpoint = state.activeTab === 'category' ? 'getCategoryIntelligence'
+                 : state.activeTab === 'product' ? 'getProductIntelligence'
+                 : 'getInventoryHealth';
+
+    NEXUSApi.call(endpoint, { brand: state.brandFilter })
+      .then(function(res) {
+        state.data = res.data;
+        renderActiveTab();
+      })
+      .catch(function(err) {
+        contentEl.innerHTML =
+          '<div class="card p-5 text-center text-secondary">' +
+            '<i data-lucide="alert-circle" style="width:36px;height:36px;color:var(--color-critical);" class="mb-3"></i>' +
+            '<h3>Unable to Load BigQuery Data</h3>' +
+            '<p class="text-xs text-secondary mt-1">' + (err ? err.message || JSON.stringify(err) : 'Error connecting to BigQuery') + '</p>' +
+          '</div>';
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+      });
+  }
+
+  function renderActiveTab() {
+    var contentEl = document.getElementById('intel-content-area');
+    if (!contentEl || !state.data) return;
+
+    if (state.activeTab === 'category') renderCategoryView(contentEl, state.data);
+    else if (state.activeTab === 'product') renderProductView(contentEl, state.data);
+    else if (state.activeTab === 'inventory') renderInventoryView(contentEl, state.data);
+  }
+
+  /* ── 1. Category View ── */
+  function renderCategoryView(container, data) {
+    var s = data.summary || {};
+    var cats = data.categories || [];
+
+    var cardsHtml =
+      '<div style="display:grid;grid-template-columns:repeat(4, 1fr);gap:var(--space-4);margin-bottom:var(--space-5);">' +
+        kpiCard('National Sales Value', window.NEXUSFormatter ? window.NEXUSFormatter.formatCurrency(s.totalValue || 0) : 'Rp ' + ((s.totalValue || 0) / 1e9).toFixed(2) + 'B', 'Total category performance', 'trending-up', 'var(--color-primary)') +
+        kpiCard('Total Volume Sold', window.NEXUSFormatter ? window.NEXUSFormatter.formatCompactNumber(s.totalQty || 0) + ' units' : (s.totalQty || 0).toLocaleString() + ' units', 'Aggregated sales units', 'package', '#38BDF8') +
+        kpiCard('Active Categories', s.categoryCount || 0, 'Active category segments', 'layers', '#4ADE80') +
+        kpiCard('Top Category Segment', s.topCategory || '-', 'Highest revenue driver', 'award', '#FCD34D') +
+      '</div>';
+
+    var tableRows = cats.map(function(c, i) {
+      var val = c.nat_sales_value || c.so_value || 0;
+      var qty = c.nat_sales_qty || c.so_qty || 0;
+      var seg = c.segment || c.off_segment || '-';
+      var sub = c.sub_segment || c.off_subsegment || '-';
+      var share = c.share_pct ? c.share_pct + '%' : ((val / (s.totalValue || 1)) * 100).toFixed(1) + '%';
+      var formattedVal = window.NEXUSFormatter ? window.NEXUSFormatter.formatCurrency(val) : 'Rp ' + (val / 1e9).toFixed(3) + 'B';
+      var formattedQty = window.NEXUSFormatter ? window.NEXUSFormatter.formatCompactNumber(qty) + ' units' : qty.toLocaleString() + ' units';
+
+      return '<tr>' +
+        '<td><strong>#' + (i + 1) + '</strong></td>' +
+        '<td><span style="font-weight:600;color:var(--color-text-primary);">' + seg + '</span></td>' +
+        '<td>' + sub + '</td>' +
+        '<td class="number" style="font-weight:500;color:var(--color-success);">' + formattedVal + '</td>' +
+        '<td class="number">' + formattedQty + '</td>' +
+        '<td class="number"><span class="badge" style="background:rgba(99,102,241,0.12);color:var(--color-primary);">' + share + '</span></td>' +
+      '</tr>';
+    }).join('');
+
+    container.innerHTML = cardsHtml +
+      '<div class="card p-4">' +
+        '<h3 class="mb-3" style="font-size:var(--font-md);">Category Breakdown</h3>' +
+        '<div class="table-container"><table class="data-table"><thead><tr><th>#</th><th>Category Segment</th><th>Sub-Segment</th><th class="number">Sales Value</th><th class="number">Sales Qty</th><th class="number">Revenue Share</th></tr></thead><tbody>' + tableRows + '</tbody></table></div>' +
+      '</div>';
+
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  }
+
+  /* ── 2. Product View ── */
+  function renderProductView(container, data) {
+    var prods = data.products || [];
+    var tableRows = prods.map(function(p, i) {
+      var val = p.so_value || p.nat_sales_value || 0;
+      var qty = p.so_qty || p.nat_sales_qty || 0;
+      var formattedVal = window.NEXUSFormatter ? window.NEXUSFormatter.formatCurrency(val) : 'Rp ' + (val / 1e9).toFixed(3) + 'B';
+      var formattedQty = window.NEXUSFormatter ? window.NEXUSFormatter.formatCompactNumber(qty) + ' units' : qty.toLocaleString() + ' units';
+
+      return '<tr>' +
+        '<td><strong>#' + (p.rank || (i + 1)) + '</strong></td>' +
+        '<td><span class="badge" style="background:rgba(148,163,184,0.1);color:var(--color-text-primary);font-size:10px;">' + (p.brand || '-') + '</span></td>' +
+        '<td><code>' + (p.sku_code || '-') + '</code></td>' +
+        '<td><span style="font-weight:500;color:var(--color-text-primary);">' + (p.product_name || p.sku_code || '-') + '</span></td>' +
+        '<td>' + (p.segment || '-') + '</td>' +
+        '<td class="number" style="font-weight:500;color:var(--color-success);">' + formattedVal + '</td>' +
+        '<td class="number">' + formattedQty + '</td>' +
+      '</tr>';
+    }).join('');
+
+    container.innerHTML =
+      '<div class="card p-4">' +
+        '<div class="d-flex justify-content-between align-items-center mb-3">' +
+          '<h3 style="font-size:var(--font-md);">Top Product Rankings (SKU Level)</h3>' +
+          '<span class="text-xs text-secondary">Showing top ' + prods.length + ' SKUs</span>' +
+        '</div>' +
+        '<div class="table-container"><table class="data-table"><thead><tr><th>Rank</th><th>Brand</th><th>SKU Code</th><th>Product Name</th><th>Segment</th><th class="number">Sell-Out Value</th><th class="number">Sell-Out Qty</th></tr></thead><tbody>' + tableRows + '</tbody></table></div>' +
+      '</div>';
+  }
+
+  /* ── 3. Inventory View ── */
+  function renderInventoryView(container, data) {
+    var s = data.summary || {};
+    var items = data.items || [];
+
+    var cardsHtml =
+      '<div style="display:grid;grid-template-columns:repeat(5, 1fr);gap:var(--space-3);margin-bottom:var(--space-5);">' +
+        kpiCard('Total Tracked SKUs', s.totalSKUs || 0, 'Inventory SKUs', 'boxes', 'var(--color-text-primary)') +
+        kpiCard('Critical (<3 WOI)', s.criticalCount || 0, 'Out-of-stock risk', 'alert-triangle', '#F87171') +
+        kpiCard('Warning (3-6 WOI)', s.warningCount || 0, 'Re-order needed', 'alert-circle', '#FCD34D') +
+        kpiCard('Optimal (6-16 WOI)', s.optimalCount || 0, 'Balanced stock level', 'check-circle', '#4ADE80') +
+        kpiCard('Overstock (>20 WOI)', s.overstockCount || 0, 'Excess inventory', 'archive', '#38BDF8') +
+      '</div>';
+
+    var tableRows = items.map(function(item) {
+      var statusClass = 'woi-' + (item.status || 'optimal').toLowerCase();
+      return '<tr>' +
+        '<td><span class="badge" style="background:rgba(148,163,184,0.1);color:var(--color-text-primary);font-size:10px;">' + item.brand + '</span></td>' +
+        '<td><code>' + item.sku_code + '</code></td>' +
+        '<td><span style="font-weight:500;">' + item.product_name + '</span></td>' +
+        '<td class="number">' + (item.stock_qty || 0).toLocaleString() + ' units</td>' +
+        '<td class="number">' + (item.weekly_sales_qty || 0).toLocaleString() + ' / wk</td>' +
+        '<td class="number" style="font-weight:700;">' + (item.woi ? item.woi.toFixed(1) : '-') + ' wks</td>' +
+        '<td><span class="woi-badge ' + statusClass + '">' + item.status + '</span></td>' +
+      '</tr>';
+    }).join('');
+
+    container.innerHTML = cardsHtml +
+      '<div class="card p-4">' +
+        '<h3 class="mb-3" style="font-size:var(--font-md);">Weeks of Inventory (WOI) Health Scorecard</h3>' +
+        '<div class="table-container"><table class="data-table"><thead><tr><th>Brand</th><th>SKU Code</th><th>Product Name</th><th class="number">Stock Qty</th><th class="number">Weekly Velocity</th><th class="number">WOI (Weeks)</th><th>Health Status</th></tr></thead><tbody>' + tableRows + '</tbody></table></div>' +
+      '</div>';
+
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  }
+
+  function kpiCard(title, val, sub, icon, color) {
+    return '<div class="card p-3">' +
+      '<div class="d-flex justify-content-between align-items-start mb-2">' +
+        '<span class="text-xs text-secondary">' + title + '</span>' +
+        '<i data-lucide="' + icon + '" style="width:16px;height:16px;color:' + color + ';"></i>' +
+      '</div>' +
+      '<div style="font-size:1.5rem;font-weight:700;color:' + color + ';">' + val + '</div>' +
+      '<div class="text-secondary text-xs mt-1">' + sub + '</div>' +
+    '</div>';
+  }
+
+})();
+</script>
+
+<div id="intel-page-root" style="padding: var(--space-4);"></div>

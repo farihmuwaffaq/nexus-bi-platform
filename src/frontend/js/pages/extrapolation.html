@@ -1,0 +1,315 @@
+<style>
+  /* Page-specific styles for the Extrapolation Manager */
+  .extrap-card {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-4);
+  }
+  .extrap-badge-value { background: rgba(99, 102, 241, 0.15); color: #818CF8; }
+  .extrap-badge-qty   { background: rgba(34, 197, 94, 0.15);  color: #4ADE80; }
+  .extrap-badge-mt    { background: rgba(251, 191, 36, 0.15); color: #FCD34D; }
+  .extrap-badge-online{ background: rgba(56, 189, 248, 0.15); color: #38BDF8; }
+  .extrap-badge-all   { background: rgba(148, 163, 184, 0.15); color: #94A3B8; }
+  .rule-row:hover { background: rgba(255,255,255,0.04); }
+  .rule-row .rule-actions { opacity: 0; transition: opacity 0.15s; }
+  .rule-row:hover .rule-actions { opacity: 1; }
+</style>
+
+<script>
+(function() {
+  if (window.ExtrapolationPage) return;
+  window.ExtrapolationPage = true;
+
+  var rules = [];           // local rules list
+  var editingIdx = -1;      // -1 = new, >= 0 = editing
+
+  /* ── Entry point called by router ── */
+  window.initExtrapolationPage = function() {
+    fetchRules();
+  };
+
+  function fetchRules() {
+    NEXUSApi.call('getExtrapolationRules', {})
+      .then(function(res) {
+        rules = res.data.rules || [];
+        render();
+      })
+      .catch(function(err) {
+        rules = [];
+        NEXUSToast.show((err && err.message) || 'Failed to load extrapolation rules.', 'error');
+        render();
+      });
+  }
+
+  function render() {
+    var container = document.getElementById('extrap-page-root');
+    if (!container) return;
+
+    container.innerHTML =
+      '<div class="d-flex justify-content-between align-items-center mb-4">' +
+        '<div>' +
+          '<h2 class="text-primary" style="font-size: var(--font-xl);">Extrapolation Manager</h2>' +
+          '<p class="text-secondary text-xs mt-1">Define closing targets to scale BigQuery results by channel, brand, and month.</p>' +
+        '</div>' +
+        '<button class="btn btn-primary" id="extrap-add-btn" style="gap:6px;">' +
+          '<i data-lucide="plus" style="width:14px;height:14px;"></i> Add Rule' +
+        '</button>' +
+      '</div>' +
+
+      // Info banner
+      '<div class="extrap-card mb-4" style="background: rgba(99,102,241,0.06); border-color: rgba(99,102,241,0.25);">' +
+        '<div class="d-flex gap-3 align-items-start">' +
+          '<i data-lucide="info" style="width:16px;height:16px;color:var(--color-primary);flex-shrink:0;margin-top:2px;"></i>' +
+          '<div class="text-xs text-secondary">' +
+            '<strong class="text-primary">How extrapolation works:</strong> When a query runs against a sales model (Offline, Online, or National), NEXUS checks if any active rules match the result\'s <strong>Brand × Channel/Account × Month</strong>. ' +
+            'It then computes a <em>multiplier</em> = <code>closing_target ÷ bq_sum</code> and scales every value/qty in those matching rows proportionally. ' +
+            'The original BigQuery data is never modified.' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+
+      renderRulesTable() +
+
+      '<!-- What-If Scenario Simulator Card -->' +
+      '<div class="extrap-card mb-4" style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:var(--radius-md); padding:20px;">' +
+        '<div class="d-flex justify-content-between align-items-center mb-3">' +
+          '<div>' +
+            '<h3 class="text-primary font-semibold" style="font-size:15px; margin:0; display:inline-flex; align-items:center; gap:6px;">' +
+              '<i data-lucide="sliders" style="width:16px;height:16px;color:#A5B4FC;"></i>' +
+              'Interactive What-If Scenario Simulator' +
+            '</h3>' +
+            '<p class="text-secondary text-xs mt-1" style="margin:0;">Simulate real-time sales impact by adjusting channel & account growth multipliers.</p>' +
+          '</div>' +
+        '</div>' +
+        '<div style="display:grid; grid-template-columns:2fr 1fr 1fr 1fr; gap:16px; margin-bottom:20px;">' +
+          '<div><label class="form-label text-xs">Date Range</label><div style="display:flex;gap:6px"><input type="date" id="sim-start" class="form-control"><input type="date" id="sim-end" class="form-control"></div></div>' +
+          '<div><label class="form-label text-xs">Target</label><input type="number" id="sim-target" class="form-control" min="0" value="0"></div>' +
+          '<div><label class="form-label text-xs">Elapsed Days</label><input type="number" id="sim-elapsed" class="form-control" min="1" value="1"></div>' +
+          '<div><label class="form-label text-xs">Total Days</label><input type="number" id="sim-total" class="form-control" min="1" value="30"><button class="btn btn-primary mt-2" id="sim-run-btn">Run Live</button></div>' +
+        '</div>' +
+        '<div style="display:grid; grid-template-columns:1fr 2fr; gap:20px; align-items:center;">' +
+          '<div style="background:var(--bg-page); padding:16px; border-radius:var(--radius-sm); border:1px solid var(--border-color);">' +
+            '<div class="text-xs text-secondary mb-1">Actual</div><div id="sim-actual" class="font-bold text-base text-primary">—</div>' +
+            '<div class="text-xs text-secondary mt-3 mb-1">Projected</div><div id="sim-projected" class="font-bold text-lg" style="color:#4ADE80;">—</div>' +
+            '<div class="text-xs text-secondary mt-3 mb-1">Target / Gap</div><div id="sim-gap" class="font-semibold text-xs">—</div>' +
+            '<div id="sim-status" class="text-xs text-secondary mt-3"></div>' +
+          '</div>' +
+          '<div style="height:170px;">' +
+            '<canvas id="sim-chart-canvas"></canvas>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+
+      '<div id="extrap-form-wrapper"></div>';
+
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+    document.getElementById('extrap-add-btn').addEventListener('click', function() { openForm(-1); });
+    attachRowListeners();
+    initWhatIfSimulator();
+  }
+
+  function renderRulesTable() {
+    if (rules.length === 0) {
+      return '<div class="extrap-card text-center text-secondary p-5">' +
+        '<i data-lucide="sliders-horizontal" class="mb-3" style="width:40px;height:40px;color:var(--color-inactive);"></i>' +
+        '<h3>No Extrapolation Rules</h3>' +
+        '<p class="text-xs mt-1">Click <strong>Add Rule</strong> to create your first closing target adjustment.</p>' +
+      '</div>';
+    }
+
+    var rows_html = rules.map(function(r, idx) {
+      var channelBadgeClass = r.channel_type === 'MT' ? 'extrap-badge-mt' : r.channel_type === 'ONLINE' ? 'extrap-badge-online' : 'extrap-badge-all';
+      var typeBadgeClass    = r.extrapolate_by === 'QTY' ? 'extrap-badge-qty' : 'extrap-badge-value';
+      var statusDot         = r.status === 'ACTIVE' ? '<span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#4ADE80;margin-right:5px;"></span>' : '<span style="display:inline-block;width:6px;height:6px;border-radius:50%;background:#6B7280;margin-right:5px;"></span>';
+      var formatted         = r.extrapolate_by === 'QTY' 
+        ? (window.NEXUSFormatter ? window.NEXUSFormatter.formatCompactNumber(r.closing_target) + ' units' : Number(r.closing_target).toLocaleString() + ' units') 
+        : (window.NEXUSFormatter ? window.NEXUSFormatter.formatCurrency(r.closing_target) : 'Rp ' + (r.closing_target / 1e9).toFixed(3) + 'B');
+      var monthLabel        = r.month ? new Date(r.month).toLocaleDateString('id-ID', { year: 'numeric', month: 'long' }) : '-';
+
+      return '<tr class="rule-row" data-idx="' + idx + '">' +
+        '<td>' + statusDot + '<span class="text-primary" style="font-weight:500;">' + (r.label || '-') + '</span></td>' +
+        '<td>' + monthLabel + '</td>' +
+        '<td><span class="badge" style="background:rgba(148,163,184,0.1);color:var(--color-text-primary);font-size:10px;">' + r.brand + '</span></td>' +
+        '<td><span class="badge text-xs ' + channelBadgeClass + '">' + r.channel_type + (r.account ? ' / ' + r.account : '') + '</span></td>' +
+        '<td><span class="badge text-xs ' + typeBadgeClass + '">' + r.extrapolate_by + '</span></td>' +
+        '<td class="number" style="font-weight:500;color:var(--color-success);">' + formatted + '</td>' +
+        '<td>' +
+          '<div class="d-flex gap-2 rule-actions">' +
+            '<button class="btn btn-secondary extrap-edit-btn" data-idx="' + idx + '" style="padding:3px 10px;font-size:var(--font-xs);">Edit</button>' +
+            '<button class="btn extrap-del-btn" data-idx="' + idx + '" style="padding:3px 10px;font-size:var(--font-xs);background:rgba(239,68,68,0.12);color:#F87171;border-color:rgba(239,68,68,0.2);">Delete</button>' +
+          '</div>' +
+        '</td>' +
+      '</tr>';
+    }).join('');
+
+    return '<div class="table-container" style="max-height:480px;">' +
+      '<table class="data-table">' +
+        '<thead><tr>' +
+          '<th>Rule Label</th><th>Month</th><th>Brand</th><th>Channel / Account</th><th>By</th><th class="number">Closing Target</th><th>Actions</th>' +
+        '</tr></thead>' +
+        '<tbody>' + rows_html + '</tbody>' +
+      '</table>' +
+    '</div>';
+  }
+
+  function attachRowListeners() {
+    document.querySelectorAll('.extrap-edit-btn').forEach(function(btn) {
+      btn.addEventListener('click', function(e) { openForm(parseInt(e.currentTarget.dataset.idx)); });
+    });
+    document.querySelectorAll('.extrap-del-btn').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        var idx = parseInt(e.currentTarget.dataset.idx);
+        var ruleLabel = rules[idx] ? (rules[idx].label || 'this rule') : 'this rule';
+        NEXUSModal.confirm({
+          title: 'Delete Extrapolation Rule?',
+          message: 'Are you sure you want to delete "' + ruleLabel + '"? This will stop post-processing for this target.',
+          icon: 'trash-2',
+          danger: true,
+          confirmText: 'Delete Rule',
+          onConfirm: function() {
+            rules.splice(idx, 1);
+            saveRules(function() { render(); });
+          }
+        });
+      });
+    });
+  }
+
+  function openForm(idx) {
+    editingIdx = idx;
+    var rule = idx >= 0 ? rules[idx] : { label: '', month: '', brand: 'SKINTIFIC', channel_type: 'MT', account: '', extrapolate_by: 'VALUE', closing_target: '', status: 'ACTIVE' };
+    var wrapper = document.getElementById('extrap-form-wrapper');
+    if (!wrapper) return;
+
+    var brands = ['SKINTIFIC', 'TIMEPHORIA', 'FACERINNA'];
+    var channels = ['MT', 'ONLINE', 'GT', ''];
+    var mtAccounts = ['guardian', 'watsons', 'sociolla', ''];
+
+    wrapper.innerHTML =
+      '<div class="extrap-card mt-4" style="border-color:var(--color-primary);">' +
+        '<h3 class="text-primary mb-3" style="font-size:var(--font-md);">' + (idx >= 0 ? 'Edit Rule' : 'New Extrapolation Rule') + '</h3>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4);">' +
+          formField('Label', 'text', 'extrap-f-label', rule.label, 'e.g. July Closing - Guardian Skintific') +
+          formField('Month (YYYY-MM-DD)', 'date', 'extrap-f-month', rule.month ? rule.month.substring(0, 10) : '') +
+          formSelect('Brand', 'extrap-f-brand', brands, rule.brand) +
+          formSelect('Channel Type', 'extrap-f-channel', channels, rule.channel_type) +
+          formSelect('Account (MT only)', 'extrap-f-account', mtAccounts, rule.account || '') +
+          formSelect('Extrapolate By', 'extrap-f-type', ['VALUE', 'QTY'], rule.extrapolate_by) +
+          formField('Closing Target', 'number', 'extrap-f-target', rule.closing_target, 'e.g. 12398863000 for value, 500000 for qty') +
+          formSelect('Status', 'extrap-f-status', ['ACTIVE', 'DISABLED'], rule.status || 'ACTIVE') +
+        '</div>' +
+        '<div class="d-flex gap-3 mt-4">' +
+          '<button class="btn btn-primary" id="extrap-save-btn">Save Rule</button>' +
+          '<button class="btn btn-secondary" id="extrap-cancel-btn">Cancel</button>' +
+        '</div>' +
+      '</div>';
+
+    document.getElementById('extrap-save-btn').addEventListener('click', saveForm);
+    document.getElementById('extrap-cancel-btn').addEventListener('click', function() { wrapper.innerHTML = ''; });
+  }
+
+  function formField(label, type, id, value, placeholder) {
+    return '<div>' +
+      '<label style="display:block;margin-bottom:6px;font-size:var(--font-xs);color:var(--color-text-secondary);">' + label + '</label>' +
+      '<input type="' + type + '" id="' + id + '" class="form-control" style="background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);padding:8px 10px;width:100%;font-size:var(--font-sm);box-sizing:border-box;" value="' + (value !== undefined && value !== null ? value : '') + '" placeholder="' + (placeholder || '') + '">' +
+    '</div>';
+  }
+
+  function formSelect(label, id, options, selected) {
+    var opts = options.map(function(o) { return '<option value="' + o + '"' + (o === selected ? ' selected' : '') + '>' + (o || 'All') + '</option>'; }).join('');
+    return '<div>' +
+      '<label style="display:block;margin-bottom:6px;font-size:var(--font-xs);color:var(--color-text-secondary);">' + label + '</label>' +
+      '<select id="' + id + '" class="form-control" style="background:var(--color-bg);border:1px solid var(--color-border);color:var(--color-text-primary);border-radius:var(--radius-sm);padding:8px 10px;width:100%;font-size:var(--font-sm);box-sizing:border-box;">' + opts + '</select>' +
+    '</div>';
+  }
+
+  function saveForm() {
+    var rule = {
+      label:           document.getElementById('extrap-f-label').value.trim(),
+      month:           document.getElementById('extrap-f-month').value.trim(),
+      brand:           document.getElementById('extrap-f-brand').value,
+      channel_type:    document.getElementById('extrap-f-channel').value,
+      account:         document.getElementById('extrap-f-account').value,
+      extrapolate_by:  document.getElementById('extrap-f-type').value,
+      closing_target:  parseFloat(document.getElementById('extrap-f-target').value),
+      status:          document.getElementById('extrap-f-status').value
+    };
+    if (!rule.month || isNaN(rule.closing_target)) {
+      NEXUSToast.show('Month and Closing Target are required.', 'error');
+      return;
+    }
+    if (editingIdx >= 0) {
+      rules[editingIdx] = rule;
+    } else {
+      rules.push(rule);
+    }
+    saveRules(function() { render(); });
+  }
+
+  function saveRules(cb) {
+    NEXUSApi.call('saveExtrapolationRules', { rules: rules })
+      .then(function() { cb(); })
+      .catch(function(err) { NEXUSToast.show((err && err.message) || 'Failed to save rules.', 'error'); });
+  }
+
+  var simChartInstance = null;
+  function initWhatIfSimulator() {
+    var runButton = document.getElementById('sim-run-btn');
+    if (!runButton) return;
+    runButton.addEventListener('click', function() {
+      var payload = {
+        modelId: 'category_sales_performance', dimensions: [], metrics: ['nat_sales_value'], metric: 'nat_sales_value',
+        filters: { dateRange: { start: document.getElementById('sim-start').value, end: document.getElementById('sim-end').value } },
+        target: Number(document.getElementById('sim-target').value), elapsedDays: Number(document.getElementById('sim-elapsed').value), totalDays: Number(document.getElementById('sim-total').value)
+      };
+      document.getElementById('sim-status').innerText = 'Loading live data…';
+      NEXUSApi.call('simulateExtrapolation', payload).then(function(response) {
+        if (response.error) throw new Error(response.error.message || 'Live simulation failed.');
+        var data = response.data;
+        document.getElementById('sim-actual').innerText = formatMoney(data.actual);
+        document.getElementById('sim-projected').innerText = formatMoney(data.projected);
+        document.getElementById('sim-gap').innerText = formatMoney(data.target) + ' / ' + formatMoney(data.gap);
+        document.getElementById('sim-status').innerText = 'Current run rate: ' + formatMoney(data.currentRunRate) + '/day · Required run rate: ' + formatMoney(data.requiredRunRate) + '/day';
+        renderSimulatorChart([data.actual], [data.projected], [data.target]);
+      }).catch(function(err) {
+        var message = (err && err.message) || 'Live simulation failed.';
+        document.getElementById('sim-status').innerText = message;
+        NEXUSToast.show(message, 'error');
+      });
+    });
+  }
+
+  function formatMoney(value) {
+    return window.NEXUSFormatter ? window.NEXUSFormatter.formatCurrency(value, 1, false) : 'Rp ' + Number(value || 0).toLocaleString('id-ID');
+  }
+
+  function renderSimulatorChart(actualData, projData, targetData) {
+    var canvas = document.getElementById('sim-chart-canvas');
+    if (!canvas || typeof Chart === 'undefined') return;
+
+    if (simChartInstance) simChartInstance.destroy();
+
+    simChartInstance = new Chart(canvas.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: ['Sales pacing'],
+        datasets: [
+          { label: 'Actual', data: actualData, backgroundColor: 'rgba(56, 189, 248, 0.8)', borderRadius: 4 },
+          { label: 'Projected', data: projData, backgroundColor: 'rgba(99, 102, 241, 0.8)', borderRadius: 4 },
+          { label: 'Target', data: targetData, backgroundColor: 'rgba(74, 222, 128, 0.7)', borderRadius: 4 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: true, labels: { color: '#94A3B8', font: { size: 10 } } } },
+        scales: {
+          x: { ticks: { color: '#94A3B8', font: { size: 10 } }, grid: { display: false } },
+          y: { ticks: { color: '#94A3B8', font: { size: 9 }, callback: function(v) { return (v/1e9).toFixed(0) + 'B'; } }, grid: { color: 'rgba(255,255,255,0.05)' } }
+        }
+      }
+    });
+  }
+})();
+</script>
