@@ -34,26 +34,24 @@ var QueryCompiler = {
     var dims = queryObj.dimensions || [];
     for (var i = 0; i < dims.length; i++) {
       var dim = DimensionRegistry.dimensions[dims[i]];
-      if (dim && dim.model_id === modelId) {
-        var expr = '`' + dim.column_name + '` AS `' + dims[i] + '`';
-        selectFields.push(expr);
-        groupByFields.push('`' + dim.column_name + '`');
-      }
+      if (!dim || dim.model_id !== modelId) throw 'INVALID_DIMENSION';
+      var expr = '`' + dim.column_name + '` AS `' + dims[i] + '`';
+      selectFields.push(expr);
+      groupByFields.push('`' + dim.column_name + '`');
     }
-    
+
     // Process metrics
     var mets = queryObj.metrics || [];
     for (var i = 0; i < mets.length; i++) {
       var met = MetricRegistry.metrics[mets[i]];
-      if (met && met.model_id === modelId) {
-        var expr = '';
-        if (met.aggregation_type === 'CUSTOM') {
-          expr = met.sql_expression + ' AS `' + mets[i] + '`';
-        } else {
-          expr = met.aggregation_type + '(`' + met.sql_expression + '`) AS `' + mets[i] + '`';
-        }
-        selectFields.push(expr);
+      if (!met || met.model_id !== modelId) throw 'INVALID_METRIC';
+      var expr = '';
+      if (met.aggregation_type === 'CUSTOM') {
+        expr = met.sql_expression + ' AS `' + mets[i] + '`';
+      } else {
+        expr = met.aggregation_type + '(`' + met.sql_expression + '`) AS `' + mets[i] + '`';
       }
+      selectFields.push(expr);
     }
     
     // 2. Build FROM clause
@@ -66,12 +64,17 @@ var QueryCompiler = {
     if (model.default_date_field) {
       var start = '2026-07-01'; // Default backup dates
       var end = '2026-07-31';
-      
+
       if (queryObj.filters && queryObj.filters.dateRange && queryObj.filters.dateRange.start && queryObj.filters.dateRange.end) {
         start = queryObj.filters.dateRange.start;
         end = queryObj.filters.dateRange.end;
       }
-      
+
+      // Dates are interpolated into SQL, so they must be strict YYYY-MM-DD values.
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(start)) || !/^\d{4}-\d{2}-\d{2}$/.test(String(end))) {
+        throw 'INVALID_DATE_RANGE';
+      }
+
       whereClauses.push('`' + model.default_date_field + '` BETWEEN \'' + start + '\' AND \'' + end + '\'');
     }
 
@@ -138,6 +141,23 @@ var QueryCompiler = {
         if (brandDim && allowedBrands.length > 0) {
           var formattedBrands = allowedBrands.map(function(b) { return '\'' + b.replace(/'/g, "\\'") + '\''; }).join(', ');
           whereClauses.push('`' + brandDim.column_name + '` IN (' + formattedBrands + ')');
+        }
+      }
+
+      // Channel Scope Filter
+      var allowedChannels = userContext.scope.channel || [];
+      if (allowedChannels.indexOf('ALL') === -1 && allowedChannels.length > 0) {
+        var channelDim = null;
+        for (var cKey in DimensionRegistry.dimensions) {
+          var cd = DimensionRegistry.dimensions[cKey];
+          if (cd.model_id === modelId && cd.dimension_id.indexOf('channel') !== -1) {
+            channelDim = cd;
+            break;
+          }
+        }
+        if (channelDim) {
+          var formattedChannels = allowedChannels.map(function(c) { return '\'' + String(c).replace(/'/g, "\\'") + '\''; }).join(', ');
+          whereClauses.push('`' + channelDim.column_name + '` IN (' + formattedChannels + ')');
         }
       }
 
