@@ -34,26 +34,24 @@ var QueryCompiler = {
     var dims = queryObj.dimensions || [];
     for (var i = 0; i < dims.length; i++) {
       var dim = DimensionRegistry.dimensions[dims[i]];
-      if (dim && dim.model_id === modelId) {
-        var expr = '`' + dim.column_name + '` AS `' + dims[i] + '`';
-        selectFields.push(expr);
-        groupByFields.push('`' + dim.column_name + '`');
-      }
+      if (!dim || dim.model_id !== modelId) throw 'INVALID_DIMENSION';
+      var expr = '`' + dim.column_name + '` AS `' + dims[i] + '`';
+      selectFields.push(expr);
+      groupByFields.push('`' + dim.column_name + '`');
     }
-    
+
     // Process metrics
     var mets = queryObj.metrics || [];
     for (var i = 0; i < mets.length; i++) {
       var met = MetricRegistry.metrics[mets[i]];
-      if (met && met.model_id === modelId) {
-        var expr = '';
-        if (met.aggregation_type === 'CUSTOM') {
-          expr = met.sql_expression + ' AS `' + mets[i] + '`';
-        } else {
-          expr = met.aggregation_type + '(`' + met.sql_expression + '`) AS `' + mets[i] + '`';
-        }
-        selectFields.push(expr);
+      if (!met || met.model_id !== modelId) throw 'INVALID_METRIC';
+      var expr = '';
+      if (met.aggregation_type === 'CUSTOM') {
+        expr = met.sql_expression + ' AS `' + mets[i] + '`';
+      } else {
+        expr = met.aggregation_type + '(`' + met.sql_expression + '`) AS `' + mets[i] + '`';
       }
+      selectFields.push(expr);
     }
     
     // 2. Build FROM clause
