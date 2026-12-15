@@ -91,7 +91,28 @@ in-memory SQLite database seeded from `sample_data/fact_sales.csv`:
 ```bash
 node tests/test-governance.js      # 9 governance/compiler assertions
 node demo/run_governed_query.js    # compiled SQL executed against sample data
+node demo/interactive_demo_server.js  # interactive governed BI demo -> http://127.0.0.1:7333
 ```
+
+### Interactive governed demo
+
+`demo/interactive_demo_server.js` serves a single-page demo (Node `http` + in-memory
+SQLite, no dependencies beyond Node 22+). It runs the **original** backend chain
+(`UserContextService` → `PermissionService` → `ScopeService` → `RegionGuard` →
+`QueryCompiler`) inside a VM sandbox and exposes four synthetic demo roles:
+
+| Role | Scope | explore.use |
+|---|---|---|
+| Administrator | ALL | yes |
+| Business Analyst | Brand A + Shopee | yes |
+| Regional Manager | Brand A,B; region ALL | yes |
+| Read-only Viewer | Brand B | no (queries denied) |
+
+The role switcher is a **demonstration mechanism**, not authentication; the
+production app resolves identity from the verified Google session. The demo shows
+governed totals by brand/channel/product, active role + scope, server-side audit
+log, and rejected probes (SQL-injection date, cross-region query, unauthorized
+metric). Synthetic data only; no BigQuery, Sheets, or credentials.
 
 Covered behaviour:
 
