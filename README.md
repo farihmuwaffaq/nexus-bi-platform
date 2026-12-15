@@ -1,4 +1,4 @@
-# NEXUS — Business Intelligence & Decision Platform
+﻿# NEXUS â€” Business Intelligence & Decision Platform
 
 NEXUS is an internal business intelligence application that serves as a **unified, governed interface** for exploring, analyzing, visualizing, and acting on data in a company's data warehouse. Built for **Skintific**, it gives commercial, marketing, and operations teams a single place to ask questions of the warehouse without writing SQL.
 
@@ -10,14 +10,14 @@ NEXUS is deployed as a standalone **Google Apps Script Web App** and uses **Goog
 
 ## Highlights
 
-- **Governed data exploration** — a parameterized BigQuery query compiler with automatic row-level security (brand/channel scoping), a multi-visualization switcher (table, bar, line, pie, pivot), and a Chart.js rendering layer.
-- **Visual query builder** — non-technical users pick models, dimensions, metrics, and date ranges; the app compiles safe SQL server-side.
-- **Dashboard hub** — responsive grid of Chart.js cards (bar, line, pie, scorecard, table) with global filters, drill-through, and CSV export.
-- **RBAC + row-level security** — role/action permissions plus brand/channel scopes enforced on every query.
-- **Sales extrapolation engine** — server-side post-processor that scales incomplete month-to-date data to closing targets per brand/channel/account.
-- **Domain intelligence** — category intelligence, product ranking, and a stock WOI (weeks-of-inventory) health scorecard.
-- **Admin center** — user management, scope assignment, query audit logs, and a data-quality / freshness scorecard.
-- **Scheduled delivery & PoP** — scheduled report triggers, period-over-period saved queries, and live sales pacing (actual vs. projected vs. target).
+- **Governed data exploration** â€” a parameterized BigQuery query compiler with automatic row-level security (brand/channel scoping), a multi-visualization switcher (table, bar, line, pie, pivot), and a Chart.js rendering layer.
+- **Visual query builder** â€” non-technical users pick models, dimensions, metrics, and date ranges; the app compiles safe SQL server-side.
+- **Dashboard hub** â€” responsive grid of Chart.js cards (bar, line, pie, scorecard, table) with global filters, drill-through, and CSV export.
+- **RBAC + row-level security** â€” role/action permissions plus brand/channel scopes enforced on every query.
+- **Sales extrapolation engine** â€” server-side post-processor that scales incomplete month-to-date data to closing targets per brand/channel/account.
+- **Domain intelligence** â€” category intelligence, product ranking, and a stock WOI (weeks-of-inventory) health scorecard.
+- **Admin center** â€” user management, scope assignment, query audit logs, and a data-quality / freshness scorecard.
+- **Scheduled delivery & PoP** â€” scheduled report triggers, period-over-period saved queries, and live sales pacing (actual vs. projected vs. target).
 
 ---
 
@@ -25,21 +25,21 @@ NEXUS is deployed as a standalone **Google Apps Script Web App** and uses **Goog
 
 ```
 Google Apps Script Web App (SPA)
-├── backend/  — Apps Script server code (.gs)
-│   ├── app/            BootstrapController: doGet() router, setupConfiguration()
-│   ├── auth/           AuthService, UserContextService, PermissionService (RBAC), ScopeService
-│   ├── catalog/        Model / Dimension / Metric registries (governed business semantics)
-│   ├── query/          QueryCompiler (parameterized SQL), RegionGuard, Extrapolator
-│   ├── dashboard/      DashboardController + DashboardRepository (CRUD on config sheet)
-│   ├── analysis/       AnalysisService (category, product, inventory intelligence)
-│   ├── infrastructure/ BigQueryService, ConfigRepository, Logger (audit)
-│   └── shared/         Constants (response wrappers, error codes)
-└── frontend/ — HTML/CSS/JS single-page app served by Apps Script
-    ├── styles/         design tokens, base, components, pages
-    └── js/             state store, API connectors, router, page controllers
+â”œâ”€â”€ backend/  â€” Apps Script server code (.gs)
+â”‚   â”œâ”€â”€ app/            BootstrapController: doGet() router, setupConfiguration()
+â”‚   â”œâ”€â”€ auth/           AuthService, UserContextService, PermissionService (RBAC), ScopeService
+â”‚   â”œâ”€â”€ catalog/        Model / Dimension / Metric registries (governed business semantics)
+â”‚   â”œâ”€â”€ query/          QueryCompiler (parameterized SQL), RegionGuard, Extrapolator
+â”‚   â”œâ”€â”€ dashboard/      DashboardController + DashboardRepository (CRUD on config sheet)
+â”‚   â”œâ”€â”€ analysis/       AnalysisService (category, product, inventory intelligence)
+â”‚   â”œâ”€â”€ infrastructure/ BigQueryService, ConfigRepository, Logger (audit)
+â”‚   â””â”€â”€ shared/         Constants (response wrappers, error codes)
+â””â”€â”€ frontend/ â€” HTML/CSS/JS single-page app served by Apps Script
+    â”œâ”€â”€ styles/         design tokens, base, components, pages
+    â””â”€â”€ js/             state store, API connectors, router, page controllers
 ```
 
-**Data flow:** the SPA calls `google.script.run` → backend controllers → `QueryCompiler` builds parameterized SQL → `BigQueryService` executes against BigQuery → results are post-processed (extrapolation / scoping) → rendered as tables or Chart.js cards. User profiles, scope permissions, extrapolation rules, and dashboard layouts persist in a **config Google Spreadsheet**.
+**Data flow:** the SPA calls `google.script.run` â†’ backend controllers â†’ `QueryCompiler` builds parameterized SQL â†’ `BigQueryService` executes against BigQuery â†’ results are post-processed (extrapolation / scoping) â†’ rendered as tables or Chart.js cards. User profiles, scope permissions, extrapolation rules, and dashboard layouts persist in a **config Google Spreadsheet**.
 
 ---
 
@@ -82,11 +82,40 @@ Google Apps Script Web App (SPA)
 
 ---
 
+## Verified offline: governance tests + governed-query demo
+
+No GCP project is needed to verify the governance core. The original `.gs`
+services run in Node (VM sandbox) with a mocked config repository and an
+in-memory SQLite database seeded from `sample_data/fact_sales.csv`:
+
+```bash
+node tests/test-governance.js      # 9 governance/compiler assertions
+node demo/run_governed_query.js    # compiled SQL executed against sample data
+```
+
+Covered behaviour:
+
+- **Query compiler** — whitelisted model/dimension/metric resolution, date-range filter, aggregation expressions, LIMIT.
+- **Row-level security** — brand and channel scopes injected into `WHERE`; `ALL` scope produces no filter; single quotes escaped.
+- **Injection guard** — date ranges must match `YYYY-MM-DD`; anything else throws `INVALID_DATE_RANGE`.
+- **RBAC** — `VIEWER` denied `sql.use`, `ANALYST` allowed; suspended users rejected at authentication.
+- **Region guard** — querying US and `asia-southeast2` models together throws `REGION_CONFLICT`.
+
+`demo/run_governed_query.js` prints the compiled SQL and result rows for a scoped analyst (Brand A / Shopee) vs. an admin with `ALL` scope, proving the scope filter changes what the warehouse returns.
+
+### Repository layout additions
+
+```text
+tests/test-governance.js       # offline governance test harness (Node)
+demo/run_governed_query.js     # compiled SQL -> SQLite execution demo (Node)
+docs/ARCHITECTURE_DIAGRAM.md   # data flow + request lifecycle diagrams
+```
 ## Documentation
 
-- [`docs/PRD.md`](docs/PRD.md) — original product requirements
-- [`docs/ANALYTICS_FLOW.md`](docs/ANALYTICS_FLOW.md) — analytics flow specification
+- [`docs/PRD.md`](docs/PRD.md) â€” original product requirements
+- [`docs/ANALYTICS_FLOW.md`](docs/ANALYTICS_FLOW.md) â€” analytics flow specification
 
 ## License
 
-[MIT](LICENSE) — shared as a portfolio piece. Replace all placeholders before any real deployment.
+[MIT](LICENSE) â€” shared as a portfolio piece. Replace all placeholders before any real deployment.
+
